@@ -1,19 +1,20 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services")
 }
 
 android {
-    namespace = "com.example.loginapp"
+    namespace  = "com.example.loginapp"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.loginapp"
-        minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
-
+        applicationId         = "com.example.loginapp"
+        minSdk                = 24
+        targetSdk             = 34
+        versionCode           = 1
+        versionName           = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -28,20 +29,19 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "1.8"
+    // Kotlin 2.4 replaced kotlinOptions.jvmTarget with this DSL.
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
     }
 
     buildFeatures {
         compose = true
-    }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 
     packaging {
@@ -69,21 +69,21 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.3")
 
     // ── Networking ────────────────────────────────────────────────────────────
-    // Retrofit + Gson for REST calls to the Ktor backend.
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    // OkHttp logging — visible in Logcat during development.
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     // ── Coroutines ────────────────────────────────────────────────────────────
-    // suspend support for Retrofit (CallAdapter) and lifecycle scopes.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.3")
 
     // ── OAuth / Custom Tabs ───────────────────────────────────────────────────
-    // Opens the Google / Microsoft consent page in Chrome Custom Tab so the
-    // user never leaves the app context.
     implementation("androidx.browser:browser:1.8.0")
+
+    // ── Firebase ──────────────────────────────────────────────────────────────
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

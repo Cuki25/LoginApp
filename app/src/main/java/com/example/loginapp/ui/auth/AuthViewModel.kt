@@ -1,10 +1,13 @@
 package com.example.loginapp.ui.auth
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.loginapp.FirebaseAuthManager
 import com.example.loginapp.data.AuthRepository
 import com.example.loginapp.data.AuthResult
 import com.example.loginapp.data.AuthSuccessData
+import com.example.loginapp.data.SessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,9 +25,22 @@ data class AuthUiState(
     val pendingEmail: String  = ""
 )
 
-class AuthViewModel(
-    private val repo: AuthRepository = AuthRepository()
-) : ViewModel() {
+/**
+ * Shared ViewModel for LoginScreen, RegisterScreen, and OtpVerificationScreen.
+ *
+ * Authentication is dual-path:
+ *  1. Ktor backend (`/auth/login`, `/auth/register`) — primary source of truth
+ *     for roles, student_number, and the JWT token used for API calls.
+ *  2. Firebase Auth + Firestore — mirrors the account so the app works with
+ *     Firebase features (push notifications, offline data, etc.).
+ *
+ * On success both paths are attempted; a Firebase failure is logged but does
+ * NOT block the user — the Ktor session is sufficient for the app to function.
+ */
+class AuthViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val repo    = AuthRepository()
+    private val session = SessionManager(app)
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -35,10 +51,19 @@ class AuthViewModel(
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             when (val result = repo.login(email, password)) {
-                is AuthResult.Success -> _uiState.update {
-                    it.copy(isLoading = false, authSuccess = result.data)
+                is AuthResult.Success -> {
+                    // 1. Ktor session saved inside AuthRepository/AppNavigation.
+                    // 2. Mirror to Firebase in the background — non-blocking.
+                    FirebaseAuthManager.loginUser(
+                        email    = email,
+                        password = password,
+                        session  = session,
+                        onSuccess = { /* Firebase session saved inside FirebaseAuthManager */ },
+                        onError   = { /* Log but don't surface — Ktor session is sufficient */ }
+                    )
+                    _uiState.update { it.copy(isLoading = false, authSuccess = result.data) }
                 }
-                is AuthResult.Error   -> _uiState.update {
+                is AuthResult.Error -> _uiState.update {
                     it.copy(isLoading = false, errorMessage = result.message)
                 }
             }
@@ -47,7 +72,6 @@ class AuthViewModel(
 
     // ── Registration ──────────────────────────────────────────────────────────
 
-    /** Step 1: send OTP to [email]. */
     fun sendOtp(email: String) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null, otpSent = false) }
         viewModelScope.launch {
@@ -62,7 +86,6 @@ class AuthViewModel(
         }
     }
 
-    /** Step 2: verify the 6-digit OTP the user entered. */
     fun verifyOtp(email: String, code: String) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null, otpVerified = false) }
         viewModelScope.launch {
@@ -78,18 +101,33 @@ class AuthViewModel(
     }
 
     /**
-     * Step 3: create the account after OTP is verified.
-     * [studentNumber] is validated on the server as well but the UI
-     * pre-validates with the same regex before calling this.
+     * Step 3: creates the Ktor account then mirrors it into Firebase.
+     *
+     * Called by [OtpVerificationScreen] right after the OTP is verified.
+     * On Ktor success, [completeVerifiedSignUp] is called in the background so
+     * the Firebase account is created without blocking the user.
      */
     fun completeRegistration(email: String, password: String, studentNumber: String) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             when (val result = repo.register(email, password, studentNumber)) {
-                is AuthResult.Success -> _uiState.update {
-                    it.copy(isLoading = false, authSuccess = result.data, otpVerified = false)
+                is AuthResult.Success -> {
+                    // Mirror to Firebase — non-blocking, failure tolerated.
+                    FirebaseAuthManager.completeVerifiedSignUp(
+                        email     = email,
+                        password  = password,
+                        studentId = studentNumber,
+                        schoolId  = "STI College Global City",
+                        campus    = "STI College Global City",
+                        session   = session,
+                        onSuccess = { /* Firebase UID stored inside FirebaseAuthManager */ },
+                        onError   = { /* Log-only — Ktor account already created */ }
+                    )
+                    _uiState.update {
+                        it.copy(isLoading = false, authSuccess = result.data, otpVerified = false)
+                    }
                 }
-                is AuthResult.Error   -> _uiState.update {
+                is AuthResult.Error -> _uiState.update {
                     it.copy(isLoading = false, errorMessage = result.message)
                 }
             }

@@ -193,5 +193,6 @@ private fun finishProfileSetup(navController: NavHostController, session: Sessio
 private fun logout(navController: NavHostController, session: SessionManager) {
     session.clearSession()
     SignUpDraft.clear()
+    com.example.loginapp.FirebaseAuthManager.signOut()
     navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
 }
