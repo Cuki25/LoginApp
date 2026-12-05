@@ -3,7 +3,6 @@ package com.example.loginapp.ui.firstaid
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -117,32 +116,12 @@ fun FirstAidModuleScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // ── Step infographic placeholder ──────────────────────────────────
-            Card(
-                colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape    = CardShape,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier         = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CardShape)
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Filled.Image, null,
-                            tint     = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp))
-                        Spacer(Modifier.height(6.dp))
-                        Text("Step ${currentStep + 1} Visual Guide",
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            color    = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Infographic placeholder",
-                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            // ── Step illustration ─────────────────────────────────────────────
+            StepIllustrationCanvas(
+                moduleId  = module.id,
+                stepIndex = currentStep,
+                modifier  = Modifier.fillMaxWidth()
+            )
 
             Spacer(Modifier.height(16.dp))
 

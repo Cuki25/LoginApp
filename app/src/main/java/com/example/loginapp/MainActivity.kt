@@ -71,6 +71,12 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         oauthDeepLinkUri = intent.extractOAuthUri()
     }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // Ensure the siren is always silenced when the app is fully closed.
+        com.example.loginapp.ui.sos.SosSirenManager.stopSiren(this)
+    }
 }
 
 private fun Intent.extractOAuthUri(): Uri? {

@@ -3,6 +3,8 @@
 
     <!-- Required for all API calls to the Ktor backend -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- SOS siren vibration -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="true"

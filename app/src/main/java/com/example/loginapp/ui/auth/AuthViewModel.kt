@@ -7,12 +7,15 @@ import com.example.loginapp.FirebaseAuthManager
 import com.example.loginapp.data.AuthRepository
 import com.example.loginapp.data.AuthResult
 import com.example.loginapp.data.AuthSuccessData
+import com.example.loginapp.data.EmailJsOtpService
 import com.example.loginapp.data.SessionManager
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 // ── UI State ──────────────────────────────────────────────────────────────────
 
@@ -22,25 +25,26 @@ data class AuthUiState(
     val authSuccess:  AuthSuccessData? = null,
     val otpSent:      Boolean = false,
     val otpVerified:  Boolean = false,
-    val pendingEmail: String  = ""
+    val pendingEmail: String  = "",
+
+    // ── New-device verification ───────────────────────────────────────────────
+    /** true when login succeeds but device_id is not in trusted_devices. */
+    val needsDeviceVerification: Boolean = false,
+    val pendingUid:              String  = "",
+
+    // ── Forgot password ───────────────────────────────────────────────────────
+    /** true while the reset-password email is being dispatched. */
+    val resetLoading:  Boolean = false,
+    /** null = idle, non-null = success message to display. */
+    val resetSentTo:   String? = null,
+    val resetError:    String? = null
 )
 
-/**
- * Shared ViewModel for LoginScreen, RegisterScreen, and OtpVerificationScreen.
- *
- * Authentication is dual-path:
- *  1. Ktor backend (`/auth/login`, `/auth/register`) — primary source of truth
- *     for roles, student_number, and the JWT token used for API calls.
- *  2. Firebase Auth + Firestore — mirrors the account so the app works with
- *     Firebase features (push notifications, offline data, etc.).
- *
- * On success both paths are attempted; a Firebase failure is logged but does
- * NOT block the user — the Ktor session is sufficient for the app to function.
- */
 class AuthViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repo    = AuthRepository()
-    private val session = SessionManager(app)
+    private val repo     = AuthRepository()
+    private val session  = SessionManager(app)
+    private val deviceId = FirebaseAuthManager.getDeviceId(app)
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -52,91 +56,219 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             when (val result = repo.login(email, password)) {
                 is AuthResult.Success -> {
-                    // 1. Ktor session saved inside AuthRepository/AppNavigation.
-                    // 2. Mirror to Firebase in the background — non-blocking.
                     FirebaseAuthManager.loginUser(
                         email    = email,
                         password = password,
-                        session  = session,
-                        onSuccess = { /* Firebase session saved inside FirebaseAuthManager */ },
-                        onError   = { /* Log but don't surface — Ktor session is sufficient */ }
-                    )
-                    _uiState.update { it.copy(isLoading = false, authSuccess = result.data) }
+                        deviceId = deviceId,
+                        session  = session
+                    ) { fbResult ->
+                        when (fbResult) {
+                            is FirebaseAuthManager.LoginResult.NeedsDeviceVerification ->
+                                _uiState.update {
+                                    it.copy(
+                                        isLoading               = false,
+                                        needsDeviceVerification = true,
+                                        pendingUid              = fbResult.uid,
+                                        pendingEmail            = email
+                                    )
+                                }
+                            else ->
+                                _uiState.update { it.copy(isLoading = false, authSuccess = result.data) }
+                        }
+                    }
                 }
-                is AuthResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = result.message)
+                is AuthResult.Error -> loginFirebaseOnly(email, password)
+            }
+        }
+    }
+
+    private fun loginFirebaseOnly(email: String, password: String) {
+        FirebaseAuthManager.loginUser(
+            email    = email,
+            password = password,
+            deviceId = deviceId,
+            session  = session
+        ) { result ->
+            when (result) {
+                is FirebaseAuthManager.LoginResult.Success ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading   = false,
+                            authSuccess = AuthSuccessData(
+                                token = result.uid, email = email,
+                                userId = result.uid, role = "user"
+                            )
+                        )
+                    }
+                is FirebaseAuthManager.LoginResult.NeedsDeviceVerification ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading               = false,
+                            needsDeviceVerification = true,
+                            pendingUid              = result.uid,
+                            pendingEmail            = email
+                        )
+                    }
+                is FirebaseAuthManager.LoginResult.Failure ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+            }
+        }
+    }
+
+    fun trustDeviceAndFinishLogin() {
+        val uid   = _uiState.value.pendingUid
+        val email = _uiState.value.pendingEmail
+        if (uid.isBlank()) return
+        FirebaseAuthManager.trustDevice(uid, deviceId) {
+            _uiState.update {
+                it.copy(
+                    isLoading               = false,
+                    needsDeviceVerification = false,
+                    authSuccess             = AuthSuccessData(
+                        token = uid, email = email, userId = uid, role = "user"
+                    )
+                )
+            }
+        }
+    }
+
+    // ── Forgot password (Firebase) ────────────────────────────────────────────
+
+    /**
+     * Sends a Firebase password-reset email to [email].
+     * Sets [AuthUiState.resetSentTo] on success, [AuthUiState.resetError] on failure.
+     */
+    fun sendPasswordReset(email: String) {
+        val trimmed = email.trim()
+        if (trimmed.isBlank() || !trimmed.contains('@')) {
+            _uiState.update { it.copy(resetError = "Please enter a valid email address.") }
+            return
+        }
+
+        _uiState.update { it.copy(resetLoading = true, resetError = null, resetSentTo = null) }
+        viewModelScope.launch {
+            try {
+                FirebaseAuth.getInstance().sendPasswordResetEmail(trimmed).await()
+                _uiState.update {
+                    it.copy(resetLoading = false, resetSentTo = trimmed)
+                }
+            } catch (e: com.google.firebase.auth.FirebaseAuthInvalidCredentialsException) {
+                _uiState.update {
+                    it.copy(resetLoading = false,
+                        resetError = "The email address is not valid.")
+                }
+            } catch (e: com.google.firebase.FirebaseTooManyRequestsException) {
+                _uiState.update {
+                    it.copy(resetLoading = false,
+                        resetError = "Too many requests. Please wait a moment and try again.")
+                }
+            } catch (e: java.net.UnknownHostException) {
+                _uiState.update {
+                    it.copy(resetLoading = false,
+                        resetError = "Network error — check your connection.")
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(resetLoading = false,
+                        resetError = e.message?.takeIf { m -> m.isNotBlank() }
+                            ?: "Could not send reset email. Please try again.")
                 }
             }
         }
     }
 
-    // ── Registration ──────────────────────────────────────────────────────────
+    fun clearResetState() = _uiState.update {
+        it.copy(resetLoading = false, resetSentTo = null, resetError = null)
+    }
 
+    // ── Registration — EmailJS OTP ────────────────────────────────────────────
+
+    /** Step 1 (sign-up): send OTP via sign-up template. */
     fun sendOtp(email: String) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null, otpSent = false) }
         viewModelScope.launch {
-            when (val result = repo.sendOtp(email)) {
-                is AuthResult.Success -> _uiState.update {
-                    it.copy(isLoading = false, otpSent = true, pendingEmail = email)
-                }
-                is AuthResult.Error   -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = result.message)
-                }
+            when (val result = EmailJsOtpService.sendSignUpOtp(toEmail = email)) {
+                is EmailJsOtpService.OtpSendResult.Success ->
+                    _uiState.update { it.copy(isLoading = false, otpSent = true, pendingEmail = email) }
+                is EmailJsOtpService.OtpSendResult.Failure ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
             }
         }
     }
 
-    fun verifyOtp(email: String, code: String) {
-        _uiState.update { it.copy(isLoading = true, errorMessage = null, otpVerified = false) }
+    /** Step 1 (new-device login): send OTP via new-device security template. */
+    fun sendNewDeviceOtp(email: String) {
+        _uiState.update { it.copy(isLoading = true, errorMessage = null, otpSent = false) }
         viewModelScope.launch {
-            when (val result = repo.verifyOtp(email, code)) {
-                is AuthResult.Success -> _uiState.update {
-                    it.copy(isLoading = false, otpVerified = true)
-                }
-                is AuthResult.Error   -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = result.message)
-                }
+            when (val result = EmailJsOtpService.sendNewDeviceOtp(toEmail = email)) {
+                is EmailJsOtpService.OtpSendResult.Success ->
+                    _uiState.update { it.copy(isLoading = false, otpSent = true, pendingEmail = email) }
+                is EmailJsOtpService.OtpSendResult.Failure ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
             }
         }
     }
 
-    /**
-     * Step 3: creates the Ktor account then mirrors it into Firebase.
-     *
-     * Called by [OtpVerificationScreen] right after the OTP is verified.
-     * On Ktor success, [completeVerifiedSignUp] is called in the background so
-     * the Firebase account is created without blocking the user.
-     */
+    /** Step 2: verify the entered code in-app. */
+    fun verifyOtp(email: String, code: String) {
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        when (EmailJsOtpService.verify(email, code)) {
+            EmailJsOtpService.OtpVerifyResult.Success ->
+                _uiState.update { it.copy(isLoading = false, otpVerified = true) }
+            EmailJsOtpService.OtpVerifyResult.InvalidOrExpired ->
+                _uiState.update {
+                    it.copy(isLoading = false,
+                        errorMessage = "The code is incorrect or has expired. Please request a new one.")
+                }
+        }
+    }
+
+    /** Step 3: create Firebase Auth account + Firestore record. */
     fun completeRegistration(email: String, password: String, studentNumber: String) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
-            when (val result = repo.register(email, password, studentNumber)) {
-                is AuthResult.Success -> {
-                    // Mirror to Firebase — non-blocking, failure tolerated.
-                    FirebaseAuthManager.completeVerifiedSignUp(
-                        email     = email,
-                        password  = password,
-                        studentId = studentNumber,
-                        schoolId  = "STI College Global City",
-                        campus    = "STI College Global City",
-                        session   = session,
-                        onSuccess = { /* Firebase UID stored inside FirebaseAuthManager */ },
-                        onError   = { /* Log-only — Ktor account already created */ }
-                    )
+            val ktorResult = repo.register(email, password, studentNumber)
+            FirebaseAuthManager.completeVerifiedSignUp(
+                email     = email,
+                password  = password,
+                studentId = studentNumber,
+                schoolId  = "STI College Global City",
+                campus    = "STI College Global City",
+                deviceId  = deviceId,
+                session   = session,
+                onSuccess = { uid ->
+                    val successData = when (ktorResult) {
+                        is AuthResult.Success -> ktorResult.data
+                        else -> AuthSuccessData(
+                            token = uid, email = email,
+                            userId = uid, role = "user",
+                            studentNumber = studentNumber
+                        )
+                    }
                     _uiState.update {
-                        it.copy(isLoading = false, authSuccess = result.data, otpVerified = false)
+                        it.copy(isLoading = false, authSuccess = successData, otpVerified = false)
+                    }
+                },
+                onError = { msg ->
+                    when (ktorResult) {
+                        is AuthResult.Success ->
+                            _uiState.update {
+                                it.copy(isLoading = false, authSuccess = ktorResult.data, otpVerified = false)
+                            }
+                        else ->
+                            _uiState.update { it.copy(isLoading = false, errorMessage = msg) }
                     }
                 }
-                is AuthResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = result.message)
-                }
-            }
+            )
         }
     }
 
     // ── State reset helpers ───────────────────────────────────────────────────
 
-    fun clearAuthSuccess() = _uiState.update { it.copy(authSuccess = null) }
-    fun clearOtpSent()     = _uiState.update { it.copy(otpSent = false) }
-    fun clearError()       = _uiState.update { it.copy(errorMessage = null) }
+    fun clearAuthSuccess()        = _uiState.update { it.copy(authSuccess = null) }
+    fun clearOtpSent()            = _uiState.update { it.copy(otpSent = false) }
+    fun clearError()              = _uiState.update { it.copy(errorMessage = null) }
+    fun clearDeviceVerification() = _uiState.update {
+        it.copy(needsDeviceVerification = false, pendingUid = "", pendingEmail = "")
+    }
 }

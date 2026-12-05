@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -28,10 +31,13 @@ import com.example.loginapp.ui.signup.MedicalProfileScreen
 import com.example.loginapp.ui.signup.SignUpBasicInfoScreen
 
 object Routes {
-    const val LOGIN    = "login"
-    const val REGISTER = "register"
-    const val OTP_VERIFY = "otp_verify/{email}"
-    fun otpVerify(email: String) = "otp_verify/${Uri.encode(email)}"
+    const val LOGIN              = "login"
+    const val REGISTER           = "register"
+    const val OTP_VERIFY         = "otp_verify/{email}"
+    const val NEW_DEVICE_OTP     = "new_device_otp/{email}"
+
+    fun otpVerify(email: String)      = "otp_verify/${Uri.encode(email)}"
+    fun newDeviceOtp(email: String)   = "new_device_otp/${Uri.encode(email)}"
 
     const val USER_DASHBOARD        = "user_dashboard"
     const val ADMIN_DASHBOARD       = "admin_dashboard"
@@ -55,9 +61,21 @@ fun AppNavigation(
     startDestination: String,
     oauthDeepLinkUri: Uri? = null
 ) {
-    val navController = rememberNavController()
-    val context       = LocalContext.current
+    val navController  = rememberNavController()
+    val context        = LocalContext.current
     val authViewModel: AuthViewModel = viewModel()
+    val uiState        by authViewModel.uiState.collectAsState()
+
+    // When login detects a new device, navigate to the new-device OTP screen
+    LaunchedEffect(uiState.needsDeviceVerification) {
+        if (uiState.needsDeviceVerification && uiState.pendingEmail.isNotBlank()) {
+            // Dispatch the security OTP before navigating
+            authViewModel.sendNewDeviceOtp(uiState.pendingEmail)
+            navController.navigate(Routes.newDeviceOtp(uiState.pendingEmail)) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     if (oauthDeepLinkUri != null) {
         val token    = oauthDeepLinkUri.getQueryParameter("token")
@@ -76,6 +94,7 @@ fun AppNavigation(
 
     NavHost(navController = navController, startDestination = startDestination) {
 
+        // ── Login ─────────────────────────────────────────────────────────────
         composable(Routes.LOGIN) {
             LoginScreen(
                 viewModel          = authViewModel,
@@ -96,6 +115,7 @@ fun AppNavigation(
             )
         }
 
+        // ── Register ──────────────────────────────────────────────────────────
         composable(Routes.REGISTER) {
             RegisterScreen(
                 viewModel      = authViewModel,
@@ -109,11 +129,12 @@ fun AppNavigation(
             )
         }
 
+        // ── Sign-up OTP ───────────────────────────────────────────────────────
         composable(
             route     = Routes.OTP_VERIFY,
             arguments = listOf(navArgument("email") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val email         = Uri.decode(backStackEntry.arguments?.getString("email").orEmpty())
+        ) { back ->
+            val email         = Uri.decode(back.arguments?.getString("email").orEmpty())
             val password      = SignUpDraft.password
             val studentNumber = SignUpDraft.studentNumber
 
@@ -122,6 +143,7 @@ fun AppNavigation(
                 email         = email,
                 password      = password,
                 studentNumber = studentNumber,
+                isNewDeviceLogin = false,
                 onVerified    = { data ->
                     session.saveSession(
                         token  = data.token,
@@ -138,10 +160,43 @@ fun AppNavigation(
             )
         }
 
-        composable(Routes.SIGNUP_BASIC) {
-            SignUpBasicInfoScreen(
-                onContinue = { navController.navigate(Routes.SIGNUP_MEDICAL) }
+        // ── New-device security OTP ───────────────────────────────────────────
+        composable(
+            route     = Routes.NEW_DEVICE_OTP,
+            arguments = listOf(navArgument("email") { type = NavType.StringType })
+        ) { back ->
+            val email = Uri.decode(back.arguments?.getString("email").orEmpty())
+
+            OtpVerificationScreen(
+                viewModel        = authViewModel,
+                email            = email,
+                password         = "",           // not needed for device trust
+                studentNumber    = "",
+                isNewDeviceLogin = true,
+                onVerified       = { data ->
+                    // Reached via onNewDeviceVerified → trustDeviceAndFinishLogin → authSuccess
+                    session.saveSession(
+                        token  = data.token,
+                        email  = data.email,
+                        userId = data.userId,
+                        role   = data.role
+                    )
+                    authViewModel.clearDeviceVerification()
+                    navController.navigate(Routes.dashboardFor(data.role)) {
+                        popUpTo(Routes.LOGIN) { inclusive = true }
+                    }
+                },
+                onNewDeviceVerified = {
+                    // OTP matched — trust device then finish login
+                    authViewModel.trustDeviceAndFinishLogin()
+                },
+                onResend = { authViewModel.sendNewDeviceOtp(email) }
             )
+        }
+
+        // ── Post-registration profile steps ───────────────────────────────────
+        composable(Routes.SIGNUP_BASIC) {
+            SignUpBasicInfoScreen(onContinue = { navController.navigate(Routes.SIGNUP_MEDICAL) })
         }
         composable(Routes.SIGNUP_MEDICAL) {
             MedicalProfileScreen(
@@ -156,7 +211,7 @@ fun AppNavigation(
             )
         }
 
-        // ── Dashboards — all use MainAppScaffold which hosts the 6-tab nav ───
+        // ── Role-based dashboards ─────────────────────────────────────────────
         composable(Routes.USER_DASHBOARD) {
             MainAppScaffold(
                 email    = session.getEmail().orEmpty(),
