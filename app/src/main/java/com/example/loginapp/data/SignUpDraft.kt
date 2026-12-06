@@ -20,6 +20,11 @@ object SignUpDraft {
     var registeredToken:  String = ""
     var registeredUserId: String = ""
 
+    // ── Step 1.5 — Academic Level Selection ──────────────────────────────────
+    var academicLevel:   String = ""   // "Tertiary" or "Secondary"
+    var courseOrStrand:  String = ""   // Course (Tertiary) or Strand (Secondary)
+    var sectionNumber:   String = ""   // e.g., "BSIT-508" or "STEM-12A"
+
     // ── Step 2 — Basic info ───────────────────────────────────────────────────
     var campusId:      String  = ""
     var studentId:     String  = ""
@@ -28,6 +33,8 @@ object SignUpDraft {
     var middleName:    String  = ""
     var middleNameNA:  Boolean = false
     var birthdayMillis: Long?  = null
+    var dateOfBirth:   String  = ""    // "YYYY-MM-DD" format
+    var religion:      String  = ""
 
     // ── Step 3 — Medical profile (optional / skippable) ───────────────────────
     var gender:      String       = ""
@@ -50,6 +57,9 @@ object SignUpDraft {
         studentNumber     = ""
         registeredToken   = ""
         registeredUserId  = ""
+        academicLevel     = ""
+        courseOrStrand    = ""
+        sectionNumber     = ""
         campusId          = ""
         studentId         = ""
         firstName         = ""
@@ -57,6 +67,8 @@ object SignUpDraft {
         middleName        = ""
         middleNameNA      = false
         birthdayMillis    = null
+        dateOfBirth       = ""
+        religion          = ""
         gender            = ""
         bloodType         = ""
         allergies         = ""

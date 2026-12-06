@@ -27,6 +27,7 @@ fun SignUpBasicInfoScreen(
 ) {
     var birthdayMillis  by remember { mutableStateOf(SignUpDraft.birthdayMillis) }
     var bloodType       by remember { mutableStateOf(SignUpDraft.bloodType.ifBlank { "Unknown" }) }
+    var religion        by remember { mutableStateOf(SignUpDraft.religion) }
     
     // Multi-chip allergies & conditions
     val selectedAllergies = remember { mutableStateListOf<String>().apply { addAll(SignUpDraft.allergies.split(",").map { it.trim() }.filter { it.isNotBlank() }) } }
@@ -43,6 +44,7 @@ fun SignUpBasicInfoScreen(
     var formError       by remember { mutableStateOf<String?>(null) }
 
     val bloodOptions = listOf("Unknown","A+","A-","B+","B-","AB+","AB-","O+","O-")
+    val presetReligions = listOf("Roman Catholic", "Islam", "Iglesia ni Cristo", "Born Again Christian", "Protestant", "Buddhist", "Hindu", "Other", "Prefer not to say")
     val presetAllergies = listOf("Peanuts", "Seafood", "Penicillin", "NSAIDs", "Pollen", "Dust", "Latex")
     val presetConditions = listOf("Asthma", "Hypertension", "Diabetes", "Heart Condition", "Epilepsy", "G6PD Deficiency")
 
@@ -50,9 +52,23 @@ fun SignUpBasicInfoScreen(
         SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(it))
     } ?: ""
 
+    fun calculateAge(dobMillis: Long?): Int {
+        if (dobMillis == null) return 0
+        val dob = Calendar.getInstance().apply { timeInMillis = dobMillis }
+        val today = Calendar.getInstance()
+        var age = today.get(Calendar.YEAR) - dob.get(Calendar.YEAR)
+        if (today.get(Calendar.DAY_OF_YEAR) < dob.get(Calendar.DAY_OF_YEAR)) age--
+        return age
+    }
+
     fun save() {
         SignUpDraft.birthdayMillis = birthdayMillis
+        birthdayMillis?.let {
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+            SignUpDraft.dateOfBirth = sdf.format(Date(it))
+        }
         SignUpDraft.bloodType      = bloodType
+        SignUpDraft.religion       = religion
         SignUpDraft.allergies      = selectedAllergies.joinToString(", ")
         SignUpDraft.conditions     = selectedConditions.toList()
         onContinue()
@@ -96,6 +112,17 @@ fun SignUpBasicInfoScreen(
             options   = bloodOptions,
             selected  = bloodType,
             onSelected = { bloodType = it; formError = null },
+            modifier  = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        // ── Religion ──────────────────────────────────────────────────────────
+        LabeledDropdown(
+            label     = "Religion",
+            options   = presetReligions,
+            selected  = religion.ifBlank { "Roman Catholic" },
+            onSelected = { religion = it; formError = null },
             modifier  = Modifier.fillMaxWidth()
         )
 

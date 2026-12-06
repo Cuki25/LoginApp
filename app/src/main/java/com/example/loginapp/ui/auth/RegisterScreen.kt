@@ -1,4 +1,4 @@
-package com.example.loginapp.ui.auth
+﻿package com.example.loginapp.ui.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,9 +21,29 @@ import com.example.loginapp.ui.components.BrandMark
 import com.example.loginapp.ui.components.MedKitButton
 import com.example.loginapp.ui.components.MedKitTextField
 import com.example.loginapp.ui.theme.*
+import com.example.loginapp.data.SignUpDraft
 
 private val STUDENT_NUMBER_RE = Regex("^02000\\d{6}$")
 
+private val TERTIARY_COURSES = listOf(
+    "Bachelor of Science in Computer Science (BSCS)",
+    "Bachelor of Science in Information Technology (BSIT)",
+    "Bachelor of Science in Computer Engineering (BSCpE)",
+    "Bachelor of Science in Business Administration (BSBA)",
+    "Bachelor of Science in Accounting Information System (BSAIS)",
+    "Bachelor of Science in Hospitality Management (BSHM)",
+    "Bachelor of Arts in Communication (BACOMM)",
+    "Bachelor of Science in Tourism Management (BSTM)"
+)
+
+private val SECONDARY_STRANDS = listOf(
+    "Accountancy, Business, and Management (ABM)",
+    "Science, Technology, Engineering, and Mathematics (STEM)",
+    "Humanities and Social Sciences (HUMSS)",
+    "IT in Mobile App and Web Development"
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegisterScreen(
     viewModel:      AuthViewModel,
@@ -42,6 +62,12 @@ fun RegisterScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
+    // Academic Level fields
+    var courseOrStrand     by remember { mutableStateOf(SignUpDraft.courseOrStrand) }
+    var sectionNumber      by remember { mutableStateOf(SignUpDraft.sectionNumber) }
+    var courseExpanded     by remember { mutableStateOf(false) }
+    val academicLevel      = SignUpDraft.academicLevel
+
     var firstNameError    by remember { mutableStateOf<String?>(null) }
     var lastNameError     by remember { mutableStateOf<String?>(null) }
     var middleNameError   by remember { mutableStateOf<String?>(null) }
@@ -49,18 +75,22 @@ fun RegisterScreen(
     var emailError        by remember { mutableStateOf<String?>(null) }
     var passwordError     by remember { mutableStateOf<String?>(null) }
     var confirmError      by remember { mutableStateOf<String?>(null) }
+    var courseError       by remember { mutableStateOf<String?>(null) }
+    var sectionError      by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uiState.otpSent) {
         if (uiState.otpSent) {
             viewModel.clearOtpSent()
-            // Store names in SignUpDraft for later use
-            com.example.loginapp.data.SignUpDraft.firstName = firstName.trim()
-            com.example.loginapp.data.SignUpDraft.middleName = middleName.trim()
-            com.example.loginapp.data.SignUpDraft.middleNameNA = middleNA
-            com.example.loginapp.data.SignUpDraft.lastName = lastName.trim()
-            com.example.loginapp.data.SignUpDraft.email = email.trim().lowercase()
-            com.example.loginapp.data.SignUpDraft.password = password
-            com.example.loginapp.data.SignUpDraft.studentNumber = studentNumber.trim()
+            // Store names and academic info in SignUpDraft for later use
+            SignUpDraft.firstName = firstName.trim()
+            SignUpDraft.middleName = middleName.trim()
+            SignUpDraft.middleNameNA = middleNA
+            SignUpDraft.lastName = lastName.trim()
+            SignUpDraft.email = email.trim().lowercase()
+            SignUpDraft.password = password
+            SignUpDraft.studentNumber = studentNumber.trim()
+            SignUpDraft.courseOrStrand = courseOrStrand
+            SignUpDraft.sectionNumber = sectionNumber.trim()
             
             onOtpSent(email.trim().lowercase(), password, studentNumber.trim())
         }
@@ -78,6 +108,15 @@ fun RegisterScreen(
                 "Must be 11 digits starting with 02000 (e.g. 02000123456)."
             else -> null
         }
+        
+        courseError = if (courseOrStrand.isBlank())
+            "Please select your ${if (academicLevel == "Tertiary") "course" else "strand"}."
+        else null
+        
+        sectionError = if (sectionNumber.isBlank())
+            "Section number is required."
+        else null
+        
         emailError    = if (email.isBlank() || !email.contains('@'))
             "Enter a valid email address." else null
         passwordError = if (password.length < 8)
@@ -88,7 +127,7 @@ fun RegisterScreen(
             else                        -> null
         }
         return listOf(firstNameError, lastNameError, middleNameError,
-            studentNumError, emailError, passwordError, confirmError).all { it == null }
+            studentNumError, courseError, sectionError, emailError, passwordError, confirmError).all { it == null }
     }
 
     Column(
@@ -119,7 +158,7 @@ fun RegisterScreen(
 
         Spacer(Modifier.height(28.dp))
 
-        // ── First Name ────────────────────────────────────────────────────────
+        // â”€â”€ First Name â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         MedKitTextField(
             value           = firstName,
             onValueChange   = { firstName = it; firstNameError = null; viewModel.clearError() },
@@ -132,7 +171,7 @@ fun RegisterScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // ── Middle Name ───────────────────────────────────────────────────────
+        // â”€â”€ Middle Name â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         MedKitTextField(
             value           = if (middleNA) "" else middleName,
             onValueChange   = { middleName = it; middleNameError = null; viewModel.clearError() },
@@ -151,7 +190,7 @@ fun RegisterScreen(
 
         Spacer(Modifier.height(4.dp))
 
-        // ── Last Name ─────────────────────────────────────────────────────────
+        // â”€â”€ Last Name â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         MedKitTextField(
             value           = lastName,
             onValueChange   = { lastName = it; lastNameError = null; viewModel.clearError() },
@@ -164,7 +203,7 @@ fun RegisterScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // ── Student Number ────────────────────────────────────────────────────
+        // â”€â”€ Student Number â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         MedKitTextField(
             value         = studentNumber,
             onValueChange = { v ->
@@ -182,7 +221,79 @@ fun RegisterScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // ── Email ─────────────────────────────────────────────────────────────
+        // â”€â”€ Course / Strand (Based on Academic Level) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if (academicLevel.isNotBlank()) {
+            ExposedDropdownMenuBox(
+                expanded = courseExpanded,
+                onExpandedChange = { courseExpanded = it }
+            ) {
+                MedKitTextField(
+                    value = courseOrStrand,
+                    onValueChange = {},
+                    label = if (academicLevel == "Tertiary") "Course" else "Strand",
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.School,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = courseExpanded)
+                    },
+                    readOnly = true,
+                    errorMessage = courseError,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor()
+                )
+                ExposedDropdownMenu(
+                    expanded = courseExpanded,
+                    onDismissRequest = { courseExpanded = false }
+                ) {
+                    val options = if (academicLevel == "Tertiary") TERTIARY_COURSES else SECONDARY_STRANDS
+                    options.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option, fontSize = 14.sp) },
+                            onClick = {
+                                courseOrStrand = option
+                                courseError = null
+                                courseExpanded = false
+                                viewModel.clearError()
+                            }
+                        )
+                    }
+                }
+            }
+            
+            Spacer(Modifier.height(10.dp))
+            
+            // â”€â”€ Section Number â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            MedKitTextField(
+                value = sectionNumber,
+                onValueChange = {
+                    sectionNumber = it
+                    sectionError = null
+                    viewModel.clearError()
+                },
+                label = "Section Number",
+                placeholder = if (academicLevel == "Tertiary") "e.g., BSIT-508" else "e.g., STEM-12A",
+                leadingIcon = {
+                    Icon(
+                        Icons.Filled.Class,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                errorMessage = sectionError,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // â”€â”€ Email â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         MedKitTextField(
             value           = email,
             onValueChange   = { email = it; emailError = null; viewModel.clearError() },
@@ -195,7 +306,7 @@ fun RegisterScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // ── Password ──────────────────────────────────────────────────────────
+        // â”€â”€ Password â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         MedKitTextField(
             value           = password,
             onValueChange   = { password = it; passwordError = null; viewModel.clearError() },
@@ -216,7 +327,7 @@ fun RegisterScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // ── Confirm Password ──────────────────────────────────────────────────
+        // â”€â”€ Confirm Password â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         MedKitTextField(
             value           = confirmPassword,
             onValueChange   = { confirmPassword = it; confirmError = null },
@@ -239,7 +350,7 @@ fun RegisterScreen(
 
         MedKitButton(
             text        = "Send Verification Code",
-            loadingText = "Sending code…",
+            loadingText = "Sending codeâ€¦",
             loading     = uiState.isLoading,
             onClick     = { if (validate()) viewModel.sendOtp(email.trim().lowercase()) }
         )

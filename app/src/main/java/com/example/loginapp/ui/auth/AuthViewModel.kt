@@ -8,6 +8,7 @@ import com.example.loginapp.data.AuthRepository
 import com.example.loginapp.data.AuthResult
 import com.example.loginapp.data.AuthSuccessData
 import com.example.loginapp.data.EmailJsOtpService
+import com.example.loginapp.data.RoleConfig
 import com.example.loginapp.data.SessionManager
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,10 @@ data class AuthUiState(
     val needsDeviceVerification: Boolean = false,
     val pendingUid:              String  = "",
 
+    // ── Role-based routing (for hardcoded roles) ──────────────────────────────
+    val userRole:                RoleConfig.UserRole? = null,
+    val needsStationProfilePicker: Boolean = false,
+
     // ── Forgot password ───────────────────────────────────────────────────────
     /** true while the reset-password email is being dispatched. */
     val resetLoading:  Boolean = false,
@@ -53,7 +58,61 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
 
     fun login(email: String, password: String) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        
+        // Resolve user role from email
+        val userRole = RoleConfig.resolveRoleForEmail(email)
+        
         viewModelScope.launch {
+            // Check if this is a hardcoded staff role (bypasses OTP)
+            if (userRole == RoleConfig.UserRole.GUARD || 
+                userRole == RoleConfig.UserRole.NURSE || 
+                userRole == RoleConfig.UserRole.SUPER_ADMIN) {
+                
+                // Staff login - skip OTP, go directly to Firebase
+                FirebaseAuthManager.loginUser(
+                    email    = email,
+                    password = password,
+                    deviceId = deviceId,
+                    session  = session
+                ) { result ->
+                    when (result) {
+                        is FirebaseAuthManager.LoginResult.Success -> {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    userRole = userRole,
+                                    needsStationProfilePicker = (userRole == RoleConfig.UserRole.GUARD || userRole == RoleConfig.UserRole.NURSE),
+                                    authSuccess = if (userRole == RoleConfig.UserRole.SUPER_ADMIN) {
+                                        AuthSuccessData(
+                                            token = result.uid,
+                                            email = email,
+                                            userId = result.uid,
+                                            role = "super_admin"
+                                        )
+                                    } else null
+                                )
+                            }
+                        }
+                        is FirebaseAuthManager.LoginResult.NeedsDeviceVerification -> {
+                            // Should not happen for staff (they don't have device trust), but handle anyway
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    needsDeviceVerification = true,
+                                    pendingUid = result.uid,
+                                    pendingEmail = email,
+                                    userRole = userRole
+                                )
+                            }
+                        }
+                        is FirebaseAuthManager.LoginResult.Failure ->
+                            _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                    }
+                }
+                return@launch
+            }
+            
+            // Student login - standard flow with OTP
             when (val result = repo.login(email, password)) {
                 is AuthResult.Success -> {
                     FirebaseAuthManager.loginUser(
@@ -69,11 +128,18 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                                         isLoading               = false,
                                         needsDeviceVerification = true,
                                         pendingUid              = fbResult.uid,
-                                        pendingEmail            = email
+                                        pendingEmail            = email,
+                                        userRole                = RoleConfig.UserRole.STUDENT
                                     )
                                 }
                             else ->
-                                _uiState.update { it.copy(isLoading = false, authSuccess = result.data) }
+                                _uiState.update { 
+                                    it.copy(
+                                        isLoading = false,
+                                        authSuccess = result.data,
+                                        userRole = RoleConfig.UserRole.STUDENT
+                                    ) 
+                                }
                         }
                     }
                 }

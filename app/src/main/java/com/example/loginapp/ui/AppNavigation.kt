@@ -1,4 +1,4 @@
-package com.example.loginapp.ui
+﻿package com.example.loginapp.ui
 
 import android.content.Context
 import android.net.Uri
@@ -16,16 +16,21 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.loginapp.data.AppPreferences
+import com.example.loginapp.data.RoleConfig
 import com.example.loginapp.data.SessionManager
 import com.example.loginapp.data.SignUpDraft
+import com.example.loginapp.ui.admin.StationProfilePickerScreen
 import com.example.loginapp.ui.auth.AuthViewModel
 import com.example.loginapp.ui.auth.LoginScreen
 import com.example.loginapp.ui.auth.OtpVerificationScreen
 import com.example.loginapp.ui.auth.RegisterScreen
 import com.example.loginapp.ui.dashboard.AdminDashboard
+import com.example.loginapp.ui.dashboard.GuardDashboard
+import com.example.loginapp.ui.dashboard.NurseDashboard
 import com.example.loginapp.ui.dashboard.SuperAdminDashboard
 import com.example.loginapp.ui.dashboard.UserDashboard
 import com.example.loginapp.ui.main.MainAppScaffold
+import com.example.loginapp.ui.signup.AcademicLevelScreen
 import com.example.loginapp.ui.signup.ContactInfoScreen
 import com.example.loginapp.ui.signup.MedicalProfileScreen
 import com.example.loginapp.ui.signup.SignUpBasicInfoScreen
@@ -43,13 +48,28 @@ object Routes {
     const val ADMIN_DASHBOARD       = "admin_dashboard"
     const val SUPER_ADMIN_DASHBOARD = "super_admin_dashboard"
 
+    // Sign-up flow
+    const val SIGNUP_ACADEMIC_LEVEL = "signup/academic_level"
     const val SIGNUP_BASIC    = "signup/basic"
     const val SIGNUP_MEDICAL  = "signup/medical"
     const val SIGNUP_CONTACTS = "signup/contacts"
 
+    // Station staff profile picker (Guard / Nurse)
+    const val STATION_PROFILE_PICKER = "station_profile_picker/{stationType}"
+    fun stationProfilePicker(stationType: String) = "station_profile_picker/$stationType"
+
+    // Guard & Nurse dashboards
+    const val GUARD_DASHBOARD = "guard_dashboard"
+    const val NURSE_DASHBOARD = "nurse_dashboard"
+
+    // Emergency Chat
+    const val EMERGENCY_CHAT = "emergency_chat"
+
     fun dashboardFor(role: String): String = when (role) {
         "admin"       -> ADMIN_DASHBOARD
         "super_admin" -> SUPER_ADMIN_DASHBOARD
+        "guard"       -> GUARD_DASHBOARD
+        "nurse"       -> NURSE_DASHBOARD
         else          -> USER_DASHBOARD
     }
 }
@@ -99,19 +119,72 @@ fun AppNavigation(
             LoginScreen(
                 viewModel          = authViewModel,
                 onLoginSuccess     = { data ->
-                    session.saveSession(
-                        token  = data.token,
-                        email  = data.email,
-                        userId = data.userId,
-                        role   = data.role
-                    )
-                    navController.navigate(Routes.dashboardFor(data.role)) {
-                        popUpTo(Routes.LOGIN) { inclusive = true }
+                    val uiState = authViewModel.uiState.value
+                    
+                    // Check if station profile picker is needed (Guard/Nurse)
+                    when {
+                        uiState.needsStationProfilePicker -> {
+                            val stationType = when (uiState.userRole) {
+                                RoleConfig.UserRole.GUARD -> "GUARD"
+                                RoleConfig.UserRole.NURSE -> "NURSE"
+                                else -> "GUARD" // fallback
+                            }
+                            session.saveSession(
+                                token  = data.token,
+                                email  = data.email,
+                                userId = data.userId,
+                                role   = stationType.lowercase()
+                            )
+                            navController.navigate(Routes.stationProfilePicker(stationType)) {
+                                popUpTo(Routes.LOGIN) { inclusive = true }
+                            }
+                        }
+                        uiState.userRole == RoleConfig.UserRole.SUPER_ADMIN -> {
+                            session.saveSession(
+                                token  = data.token,
+                                email  = data.email,
+                                userId = data.userId,
+                                role   = "super_admin"
+                            )
+                            navController.navigate(Routes.SUPER_ADMIN_DASHBOARD) {
+                                popUpTo(Routes.LOGIN) { inclusive = true }
+                            }
+                        }
+                        else -> {
+                            // Student - normal dashboard
+                            session.saveSession(
+                                token  = data.token,
+                                email  = data.email,
+                                userId = data.userId,
+                                role   = data.role
+                            )
+                            navController.navigate(Routes.dashboardFor(data.role)) {
+                                popUpTo(Routes.LOGIN) { inclusive = true }
+                            }
+                        }
                     }
                 },
                 onNavigateToRegister = { navController.navigate(Routes.REGISTER) },
                 onOAuthGoogle    = { openCustomTab(context, "https://medkit-backend.onrender.com/auth/google") },
                 onOAuthMicrosoft = { openCustomTab(context, "https://medkit-backend.onrender.com/auth/microsoft") }
+            )
+        }
+
+        // ── Station Profile Picker (Guard / Nurse) ────────────────────────────
+        composable(
+            route     = Routes.STATION_PROFILE_PICKER,
+            arguments = listOf(navArgument("stationType") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val stationType = backStackEntry.arguments?.getString("stationType") ?: "GUARD"
+            StationProfilePickerScreen(
+                stationType = stationType,
+                onProfileSelected = { profileId, name, sessionToken ->
+                    session.saveActiveStaffProfile(profileId, name, sessionToken)
+                    val role = stationType.lowercase()
+                    navController.navigate(Routes.dashboardFor(role)) {
+                        popUpTo(Routes.LOGIN) { inclusive = true }
+                    }
+                }
             )
         }
 
@@ -152,7 +225,7 @@ fun AppNavigation(
                         role   = data.role
                     )
                     SignUpDraft.clear()
-                    navController.navigate(Routes.SIGNUP_BASIC) {
+                    navController.navigate(Routes.SIGNUP_ACADEMIC_LEVEL) {
                         popUpTo(Routes.LOGIN) { inclusive = false }
                     }
                 },
@@ -195,6 +268,12 @@ fun AppNavigation(
         }
 
         // ── Post-registration profile steps ───────────────────────────────────
+        composable(Routes.SIGNUP_ACADEMIC_LEVEL) {
+            AcademicLevelScreen(
+                onContinue = { navController.navigate(Routes.SIGNUP_BASIC) },
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
         composable(Routes.SIGNUP_BASIC) {
             SignUpBasicInfoScreen(onContinue = { navController.navigate(Routes.SIGNUP_MEDICAL) })
         }
@@ -231,6 +310,28 @@ fun AppNavigation(
                 onLogout = { logout(navController, session, appPrefs) }
             )
         }
+        composable(Routes.GUARD_DASHBOARD) {
+            GuardDashboard(
+                email     = session.getEmail().orEmpty(),
+                staffName = session.getActiveStaffName(),
+                onLogout  = { logout(navController, session, appPrefs) }
+            )
+        }
+        composable(Routes.NURSE_DASHBOARD) {
+            NurseDashboard(
+                email     = session.getEmail().orEmpty(),
+                staffName = session.getActiveStaffName(),
+                onLogout  = { logout(navController, session, appPrefs) }
+            )
+        }
+
+        // ── Emergency Chat Screen ─────────────────────────────────────────────
+        composable(Routes.EMERGENCY_CHAT) {
+            com.example.loginapp.ui.chat.EmergencyChatScreen(
+                session       = session,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
     }
 }
 
@@ -252,4 +353,3 @@ private fun logout(navController: NavHostController, session: SessionManager, ap
     com.example.loginapp.FirebaseAuthManager.signOut()
     navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
 }
-

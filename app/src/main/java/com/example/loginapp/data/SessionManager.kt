@@ -17,13 +17,18 @@ class SessionManager(context: Context) {
     // ── Auth session ──────────────────────────────────────────────────────────
 
     fun saveSession(
-        token:         String,
-        email:         String,
-        userId:        String,
-        provider:      String = "local",
-        role:          String = "user",
-        studentNumber: String = "",
-        campus:        String = "STI College Global City"
+        token:          String,
+        email:          String,
+        userId:         String,
+        provider:       String = "local",
+        role:           String = "user",
+        studentNumber:  String = "",
+        campus:         String = "STI College Global City",
+        academicLevel:  String = "",
+        courseOrStrand: String = "",
+        sectionNumber:  String = "",
+        religion:       String = "",
+        dateOfBirth:    String = ""
     ) {
         prefs.edit()
             .putBoolean(KEY_IS_LOGGED_IN, true)
@@ -34,6 +39,11 @@ class SessionManager(context: Context) {
             .putString(KEY_ROLE,           role)
             .putString(KEY_STUDENT_NUMBER, studentNumber)
             .putString(KEY_CAMPUS,         campus)
+            .putString(KEY_ACADEMIC_LEVEL, academicLevel)
+            .putString(KEY_COURSE_STRAND,  courseOrStrand)
+            .putString(KEY_SECTION_NUMBER, sectionNumber)
+            .putString(KEY_RELIGION,       religion)
+            .putString(KEY_DATE_OF_BIRTH,  dateOfBirth)
             .apply()
     }
 
@@ -47,6 +57,11 @@ class SessionManager(context: Context) {
     fun getRole():          String  = prefs.getString(KEY_ROLE,           null) ?: "user"
     fun getStudentNumber(): String  = prefs.getString(KEY_STUDENT_NUMBER, null) ?: ""
     fun getCampus():        String  = prefs.getString(KEY_CAMPUS,         null) ?: ""
+    fun getAcademicLevel(): String  = prefs.getString(KEY_ACADEMIC_LEVEL, null) ?: ""
+    fun getCourseOrStrand(): String = prefs.getString(KEY_COURSE_STRAND,  null) ?: ""
+    fun getSectionNumber(): String  = prefs.getString(KEY_SECTION_NUMBER, null) ?: ""
+    fun getReligion():      String  = prefs.getString(KEY_RELIGION,       null) ?: ""
+    fun getDateOfBirth():   String  = prefs.getString(KEY_DATE_OF_BIRTH,  null) ?: ""
 
     fun getBearerHeader(): String? = getToken()?.let { "Bearer $it" }
 
@@ -85,6 +100,28 @@ class SessionManager(context: Context) {
             .apply()
     }
 
+    // ── Station Staff Profile (Guard / Nurse multi-device management) ─────────
+
+    fun getActiveStaffProfileId(): String = prefs.getString(KEY_ACTIVE_STAFF_PROFILE_ID, null) ?: ""
+    fun getActiveStaffName(): String = prefs.getString(KEY_ACTIVE_STAFF_NAME, null) ?: ""
+    fun getActiveStaffSessionToken(): String = prefs.getString(KEY_ACTIVE_STAFF_SESSION_TOKEN, null) ?: ""
+
+    fun saveActiveStaffProfile(profileId: String, name: String, sessionToken: String) {
+        prefs.edit()
+            .putString(KEY_ACTIVE_STAFF_PROFILE_ID, profileId)
+            .putString(KEY_ACTIVE_STAFF_NAME, name)
+            .putString(KEY_ACTIVE_STAFF_SESSION_TOKEN, sessionToken)
+            .apply()
+    }
+
+    fun clearActiveStaffProfile() {
+        prefs.edit()
+            .remove(KEY_ACTIVE_STAFF_PROFILE_ID)
+            .remove(KEY_ACTIVE_STAFF_NAME)
+            .remove(KEY_ACTIVE_STAFF_SESSION_TOKEN)
+            .apply()
+    }
+
     companion object {
         private const val PREFS_NAME          = "medkit_session"
         private const val KEY_IS_LOGGED_IN    = "is_logged_in"
@@ -95,6 +132,11 @@ class SessionManager(context: Context) {
         private const val KEY_ROLE            = "user_role"
         private const val KEY_STUDENT_NUMBER  = "student_number"
         private const val KEY_CAMPUS          = "campus"
+        private const val KEY_ACADEMIC_LEVEL  = "academic_level"
+        private const val KEY_COURSE_STRAND   = "course_or_strand"
+        private const val KEY_SECTION_NUMBER  = "section_number"
+        private const val KEY_RELIGION        = "religion"
+        private const val KEY_DATE_OF_BIRTH   = "date_of_birth"
         // SOS
         private const val KEY_SOS_SETUP       = "sos_setup_completed"
         private const val KEY_EC_NAME         = "emergency_contact_name"
@@ -103,5 +145,9 @@ class SessionManager(context: Context) {
         private const val KEY_FULL_NAME       = "full_name"
         private const val KEY_ALLERGIES       = "allergies"
         private const val KEY_CONDITIONS      = "conditions"
+        // Staff profiles
+        private const val KEY_ACTIVE_STAFF_PROFILE_ID = "active_staff_profile_id"
+        private const val KEY_ACTIVE_STAFF_NAME = "active_staff_name"
+        private const val KEY_ACTIVE_STAFF_SESSION_TOKEN = "active_staff_session_token"
     }
 }
