@@ -45,8 +45,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val darkTheme by appPrefs.darkMode.collectAsState()
+            val fontScale by appPrefs.fontScale.collectAsState()
 
-            LoginAppTheme(darkTheme = darkTheme) {
+            LoginAppTheme(darkTheme = darkTheme, fontScale = fontScale) {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Surface(
                         modifier = Modifier
@@ -85,3 +86,4 @@ private fun Intent.extractOAuthUri(): Uri? {
     if (uri.scheme != "medkit" || uri.host != "auth") return null
     return if (!uri.getQueryParameter("token").isNullOrBlank()) uri else null
 }
+

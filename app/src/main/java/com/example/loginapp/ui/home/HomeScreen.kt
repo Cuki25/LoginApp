@@ -52,8 +52,9 @@ fun HomeScreen(
     val context   = LocalContext.current
     val session   = remember { SessionManager(context) }
 
-    val firstName = email.substringBefore('@').replaceFirstChar { it.uppercase() }
-        .ifBlank { if (lang == AppLanguage.TAGALOG) "ka" else "there" }
+    val firstName = session.getFullName().ifBlank { email.substringBefore('@') }
+        .split(" ").firstOrNull()?.replaceFirstChar { it.uppercase() }
+        ?: (if (lang == AppLanguage.TAGALOG) "ka" else "there")
     val dateLabel = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date()).uppercase()
 
     var searchQuery   by remember { mutableStateOf("") }

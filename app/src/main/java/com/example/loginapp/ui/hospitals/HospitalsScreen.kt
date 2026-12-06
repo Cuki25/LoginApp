@@ -1,6 +1,5 @@
 package com.example.loginapp.ui.hospitals
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -27,17 +26,34 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.loginapp.ui.home.DisclaimerRow
 import com.example.loginapp.ui.theme.*
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
 
-// ── Route data model (from teammate's branch) ─────────────────────────────────
+// -- Geographic waypoint for route mapping -------------------------------------
+
+data class GeoWaypoint(
+    val lat: Double,
+    val lon: Double,
+    val label: String = ""
+)
 
 data class RouteStep(
     val instruction:  String,
     val distanceText: String
+)
+
+data class Landmark(
+    val name: String,
+    val emoji: String = "??"
 )
 
 data class HospitalRouteMap(
@@ -46,10 +62,11 @@ data class HospitalRouteMap(
     val primaryRouteName:  String,
     val latitude:          Double,
     val longitude:         Double,
-    val steps:             List<RouteStep>
+    val waypoints:         List<GeoWaypoint>,
+    val steps:             List<RouteStep>,
+    val landmarks:         List<Landmark>,
+    val directionUrl:      String
 )
-
-// ── My hospital data model — augmented with optional routeMap ─────────────────
 
 data class Hospital(
     val name:     String,
@@ -59,156 +76,238 @@ data class Hospital(
     val hours:    String,
     val services: List<String>,
     val mapsUrl:  String,
-    /** Hardcoded step-by-step route from STI College Global City (teammate feature). */
     val routeMap: HospitalRouteMap? = null
 )
 
-// ── Hardcoded hospital directory with exact Maps URLs + route data ─────────────
+// -- STI College Global City origin point --------------------------------------
+private val STI_ORIGIN = GeoWaypoint(14.55235, 121.0560769, "STI College BGC")
+
+// -- Accurate hospital directory with GPS waypoints & landmarks ----------------
 
 private val hospitals = listOf(
     Hospital(
-        name     = "St. Luke's Medical Center — Global City",
+        name     = "St. Luke's Medical Center � Global City",
         city     = "Taguig City",
-        address  = "Rizal Drive corner 32nd Street and 5th Avenue, Bonifacio Global City, Taguig City",
+        address  = "5th Ave corner 32nd Street, Bonifacio Global City, Taguig",
         contact  = "(02) 8789 7700",
         hours    = "Open 24/7",
         services = listOf("Emergency room", "Trauma care", "Intensive care", "Laboratory"),
         mapsUrl  = "https://maps.app.goo.gl/T9JuaXzySAs9xCZd6",
         routeMap = HospitalRouteMap(
-            distance         = "1.2 km",
-            estimatedTime    = "4–6 mins drive (12 mins walk)",
-            primaryRouteName = "via 32nd Street",
-            latitude         = 14.5552,
-            longitude        = 121.0483,
+            distance         = "1.1 km",
+            estimatedTime    = "4�6 mins drive (~13 mins walk)",
+            primaryRouteName = "via University Pkwy & 32nd Street",
+            latitude         = 14.5550704,
+            longitude        = 121.0482642,
+            waypoints = listOf(
+                GeoWaypoint(14.55235, 121.0560769, "STI"),
+                GeoWaypoint(14.5536, 121.0545, "Univ Pkwy"),
+                GeoWaypoint(14.5543, 121.0520, "32nd & 9th"),
+                GeoWaypoint(14.5548, 121.0495, "32nd & 7th"),
+                GeoWaypoint(14.5550704, 121.0482642, "St Luke's")
+            ),
+            landmarks = listOf(
+                Landmark("STI Academic Center BGC", "??"),
+                Landmark("Track 30th / Bonifacio High Street North", "??"),
+                Landmark("Burgos Circle / Rizal Drive", "?"),
+                Landmark("St. Luke's BGC Main Entrance", "??")
+            ),
             steps = listOf(
-                RouteStep("Head West on 32nd St from STI College Global City gate", "400 m"),
-                RouteStep("Pass 11th Ave intersection and continue straight on 32nd St", "500 m"),
-                RouteStep("Turn Left onto 5th Ave", "300 m"),
-                RouteStep("Destination St. Luke's Medical Center BGC will be on the right", "Arrival")
-            )
+                RouteStep("Head northwest on University Parkway", "250 m"),
+                RouteStep("Turn right onto 32nd Street", "400 m"),
+                RouteStep("Cross 9th Ave and 7th Ave, continue on 32nd St", "350 m"),
+                RouteStep("Arrive at 5th Avenue corner 32nd St � St. Luke's on right", "Arrival")
+            ),
+            directionUrl = "https://www.google.com/maps/dir/STI+College+-+Global+City,+STI+Academic+Center,+University+Pkwy,+Taguig,+Metro+Manila/St.+Luke's+Medical+Center+-+BGC,+5th+Ave,+Taguig,+1634+Metro+Manila/@14.5539764,121.0496675,17z/data=!3m1!4b1!4m13!4m12!1m5!1m1!1s0x3397c8f34dcf2a31:0xb94e4975d83d70f5!2m2!1d121.0560769!2d14.55235!1m5!1m1!1s0x3397c8f6d97d4a9b:0x185dbfb0e8c281cd!2m2!1d121.0482642!2d14.5550704?entry=ttu"
         )
     ),
     Hospital(
         name     = "Medical Center of Taguig City, Inc.",
         city     = "Taguig City",
-        address  = "Levi Mariano Avenue, Barangay Ususan, Taguig City",
+        address  = "Pedro Cayetano Boulevard, Ususan, Taguig",
         contact  = "(02) 8888 6284",
         hours    = "Open 24/7",
         services = listOf("Emergency room", "Outpatient care", "Laboratory", "Pharmacy"),
         mapsUrl  = "https://maps.app.goo.gl/LhbxPF34JDoVrq8d9",
         routeMap = HospitalRouteMap(
-            distance         = "4.5 km",
-            estimatedTime    = "12–18 mins",
-            primaryRouteName = "via C-5 Road & Levi Mariano Ave",
-            latitude         = 14.5186,
-            longitude        = 121.0545,
+            distance         = "3.4 km",
+            estimatedTime    = "10�14 mins drive",
+            primaryRouteName = "via C-5 Road Southbound",
+            latitude         = 14.5308767,
+            longitude        = 121.0653207,
+            waypoints = listOf(
+                GeoWaypoint(14.55235, 121.0560769, "STI"),
+                GeoWaypoint(14.5485, 121.0575, "C-5 Entry"),
+                GeoWaypoint(14.5420, 121.0610, "C-5 South"),
+                GeoWaypoint(14.5350, 121.0640, "Levi Mariano"),
+                GeoWaypoint(14.5308767, 121.0653207, "MCT")
+            ),
+            landmarks = listOf(
+                Landmark("Market! Market! / SM Aura C-5 Flyover", "??"),
+                Landmark("Diego Silang / BCDA", "???"),
+                Landmark("Ususan Bridge", "??"),
+                Landmark("Taguig City Hall / Vista Mall Taguig", "???")
+            ),
             steps = listOf(
-                RouteStep("From STI Global City, head East on 32nd St toward C-5 Road", "1.1 km"),
-                RouteStep("Turn Right onto C-5 Road (Southbound)", "1.8 km"),
-                RouteStep("Take the exit toward Levi Mariano Ave and turn Left", "900 m"),
-                RouteStep("Turn Right onto Gen. Santos Ave entering Ususan", "700 m"),
-                RouteStep("Destination Medical Center of Taguig City will be on your right", "Arrival")
-            )
+                RouteStep("Exit University Parkway onto C-5 Road (Carlos P. Garcia Ave) Southbound", "1.2 km"),
+                RouteStep("Take exit onto Levi B. Mariano Ave / Pedro Cayetano Boulevard", "1.5 km"),
+                RouteStep("Continue on Pedro Cayetano Blvd toward Ususan", "700 m"),
+                RouteStep("Arrive at Medical Center of Taguig City, Inc.", "Arrival")
+            ),
+            directionUrl = "https://www.google.com/maps/dir/STI+College+-+Global+City,+STI+Academic+Center,+University+Pkwy,+Taguig,+Metro+Manila/Medical+Center+of+Taguig+City,+Inc.,+Pedro+Cayetano+Boulevard,+Taguig,+1630+Metro+Manila/@14.5397575,121.0527442,15.5z/data=!4m13!4m12!1m5!1m1!1s0x3397c8f34dcf2a31:0xb94e4975d83d70f5!2m2!1d121.0560769!2d14.55235!1m5!1m1!1s0x3397c8bbbca9cbf7:0xf5b24ae818c532d8!2m2!1d121.0653207!2d14.5308767?entry=ttu"
         )
     ),
     Hospital(
         name     = "Makati Life Medical Center",
         city     = "Makati City",
-        address  = "Metropolitan Avenue and Malugay, Makati City, 1209 Metro Manila",
+        address  = "Metropolitan Avenue corner Malugay St, Makati",
         contact  = "(02) 8888 2020",
         hours    = "Open 24/7",
         services = listOf("Emergency room", "Outpatient care", "Imaging", "Pharmacy"),
         mapsUrl  = "https://maps.app.goo.gl/s3fUa3TZk4tE84Mw7",
         routeMap = HospitalRouteMap(
-            distance         = "5.8 km",
-            estimatedTime    = "15–25 mins",
-            primaryRouteName = "via Kalayaan Flyover & Metropolitan Ave",
-            latitude         = 14.5612,
-            longitude        = 121.0163,
-            steps = listOf(
-                RouteStep("Head West on 32nd St toward Kalayaan Flyover ramp", "1.5 km"),
-                RouteStep("Merge onto Kalayaan Flyover toward Sen. Gil Puyat Ave", "1.8 km"),
-                RouteStep("Continue straight crossing EDSA and merge onto Metropolitan Ave", "2.0 km"),
-                RouteStep("Continue on Metropolitan Ave past Malugay St intersection", "500 m"),
-                RouteStep("Destination Makati Life Medical Center on the right", "Arrival")
-            )
-        )
-    ),
-    Hospital(
-        name     = "Ospital ng Makati",
-        city     = "Makati City",
-        address  = "Sampaguita Street corner Apitong Street, Barangay Pembo, Makati City",
-        contact  = "(02) 8882 6316",
-        hours    = "Open 24/7",
-        services = listOf("Emergency room", "Outpatient care", "Maternity", "Pharmacy"),
-        mapsUrl  = "https://maps.app.goo.gl/WXVoojgWi3ZgZgRF8",
-        routeMap = HospitalRouteMap(
             distance         = "5.2 km",
-            estimatedTime    = "14–22 mins",
-            primaryRouteName = "via C-5 Road & Pembo",
-            latitude         = 14.5385,
-            longitude        = 121.0556,
+            estimatedTime    = "15�22 mins drive",
+            primaryRouteName = "via Kalayaan Ave & Sen. Gil Puyat Ave",
+            latitude         = 14.5634889,
+            longitude        = 121.0174936,
+            waypoints = listOf(
+                GeoWaypoint(14.55235, 121.0560769, "STI"),
+                GeoWaypoint(14.5545, 121.0480, "Kalayaan"),
+                GeoWaypoint(14.5560, 121.0380, "EDSA Flyover"),
+                GeoWaypoint(14.5600, 121.0280, "Buendia"),
+                GeoWaypoint(14.5620, 121.0200, "Ayala Ave"),
+                GeoWaypoint(14.5634889, 121.0174936, "Makati Life")
+            ),
+            landmarks = listOf(
+                Landmark("Uptown Bonifacio", "???"),
+                Landmark("Kalayaan Flyover / EDSA", "???"),
+                Landmark("Buendia MRT / RCBC Plaza", "??"),
+                Landmark("Makati Central Post Office", "??")
+            ),
             steps = listOf(
-                RouteStep("Head East on 32nd St toward C-5 Road", "1.0 km"),
-                RouteStep("Turn Right onto C-5 Road (Southbound)", "1.5 km"),
-                RouteStep("Take the exit toward Pembo / Makati area", "1.2 km"),
-                RouteStep("Turn Left onto Sampaguita St; continue to Apitong St intersection", "1.5 km"),
-                RouteStep("Destination Ospital ng Makati on the right", "Arrival")
-            )
+                RouteStep("Head west on University Parkway, continue onto Kalayaan Avenue", "1.8 km"),
+                RouteStep("Cross Kalayaan Flyover over EDSA onto Sen. Gil Puyat Ave (Buendia)", "1.5 km"),
+                RouteStep("Turn right onto Ayala Ave / Malugay St", "1.2 km"),
+                RouteStep("Turn left onto Metropolitan Avenue corner Malugay St", "700 m"),
+                RouteStep("Arrive at Makati Life Medical Center", "Arrival")
+            ),
+            directionUrl = "https://www.google.com/maps/dir/STI+College+-+Global+City,+STI+Academic+Center,+University+Pkwy,+Taguig,+Metro+Manila/Makati+Life+Medical+Center,+Metropolitan+Avenue+and,+Malugay,+Makati+City,+1209+Metro+Manila/@14.5541981,121.0312569,15z/data=!4m13!4m12!1m5!1m1!1s0x3397c8f34dcf2a31:0xb94e4975d83d70f5!2m2!1d121.0560769!2d14.55235!1m5!1m1!1s0x3397c9a72735b741:0x5f8de0844b334e94!2m2!1d121.0174936!2d14.5634889?entry=ttu"
         )
     ),
     Hospital(
-        name     = "Allied Care Experts (ACE) Medical Center — Pateros",
+        name     = "Allied Care Experts (ACE) Medical Center � Pateros",
         city     = "Pateros",
-        address  = "884 P. Herrera Street, Brgy. Aguho, Pateros, Metro Manila",
+        address  = "884 P. Herrera Street, Brgy. Aguho, Pateros",
         contact  = "(02) 8706 9395",
         hours    = "Open 24/7",
         services = listOf("Emergency room", "Outpatient care", "Laboratory"),
         mapsUrl  = "https://maps.app.goo.gl/MtaVP7swfeZKRNLx5",
         routeMap = HospitalRouteMap(
-            distance         = "3.8 km",
-            estimatedTime    = "10–16 mins",
-            primaryRouteName = "via C-5 Road & Pateros Main Road",
-            latitude         = 14.5451,
-            longitude        = 121.0668,
+            distance         = "2.1 km",
+            estimatedTime    = "7�10 mins drive",
+            primaryRouteName = "via J.P. Rizal Extension",
+            latitude         = 14.5440787,
+            longitude        = 121.0652003,
+            waypoints = listOf(
+                GeoWaypoint(14.55235, 121.0560769, "STI"),
+                GeoWaypoint(14.5495, 121.0590, "C-5 Cross"),
+                GeoWaypoint(14.5470, 121.0620, "J.P. Rizal"),
+                GeoWaypoint(14.5450, 121.0640, "M. Almeda"),
+                GeoWaypoint(14.5440787, 121.0652003, "ACE Pateros")
+            ),
+            landmarks = listOf(
+                Landmark("C-5 / East Rembo Overpass", "???"),
+                Landmark("Comembo Elementary School", "??"),
+                Landmark("Pateros Boundary Arch", "???"),
+                Landmark("San Roque Parish Pateros", "?")
+            ),
             steps = listOf(
-                RouteStep("Head East on 32nd St and merge onto C-5 Road", "1.5 km"),
-                RouteStep("Continue on C-5 Northbound toward Pateros", "1.3 km"),
-                RouteStep("Take the Pateros exit and turn Left onto Pateros Main Road", "600 m"),
-                RouteStep("Turn Right onto P. Herrera St; ACE Medical Center on the left", "400 m")
-            )
+                RouteStep("Head east from University Parkway across C-5 Road onto J.P. Rizal Extension", "900 m"),
+                RouteStep("Continue onto M. Almeda Street (East Rembo / Comembo)", "700 m"),
+                RouteStep("Turn onto P. Herrera Street, Pateros", "500 m"),
+                RouteStep("Arrive at ACE Medical Center � Pateros", "Arrival")
+            ),
+            directionUrl = "https://www.google.com/maps/dir/STI+College+-+Global+City,+STI+Academic+Center,+University+Pkwy,+Taguig,+Metro+Manila/Allied+Care+Experts+(ACE)+Medical+Center+-+Pateros,+884+P.+Herrera,+St,+Pateros,+Metro+Manila/@14.5492874,121.0567957,16z/data=!3m1!4b1!4m13!4m12!1m5!1m1!1s0x3397c8f34dcf2a31:0xb94e4975d83d70f5!2m2!1d121.0560769!2d14.55235!1m5!1m1!1s0x3397c8911d56dea9:0x73d9b095c0210c40!2m2!1d121.0652003!2d14.5440787?entry=ttu"
+        )
+    ),
+    Hospital(
+        name     = "Ospital ng Makati",
+        city     = "Makati City",
+        address  = "Sampaguita St corner Apitong St, Pembo, Makati",
+        contact  = "(02) 8882 6316",
+        hours    = "Open 24/7",
+        services = listOf("Emergency room", "Outpatient care", "Maternity", "Pharmacy"),
+        mapsUrl  = "https://maps.app.goo.gl/WXVoojgWi3ZgZgRF8",
+        routeMap = HospitalRouteMap(
+            distance         = "1.5 km",
+            estimatedTime    = "5�8 mins drive",
+            primaryRouteName = "via C-5 Service Road",
+            latitude         = 14.5465072,
+            longitude        = 121.0617567,
+            waypoints = listOf(
+                GeoWaypoint(14.55235, 121.0560769, "STI"),
+                GeoWaypoint(14.5500, 121.0585, "Univ Pkwy E"),
+                GeoWaypoint(14.5480, 121.0605, "C-5 Service"),
+                GeoWaypoint(14.5465072, 121.0617567, "Ospital Makati")
+            ),
+            landmarks = listOf(
+                Landmark("C-5 Staff House / Pembo Footbridge", "??"),
+                Landmark("Pembo Barangay Hall", "???"),
+                Landmark("Sampaguita St Medical Complex", "??")
+            ),
+            steps = listOf(
+                RouteStep("Head east on University Parkway", "600 m"),
+                RouteStep("Turn right onto C-5 Service Road / J.P. Rizal Extension", "500 m"),
+                RouteStep("Turn onto Sampaguita Street (Pembo / Rizal border, Taguig)", "400 m"),
+                RouteStep("Arrive at Ospital ng Makati", "Arrival")
+            ),
+            directionUrl = "https://www.google.com/maps/dir/STI+College+-+Global+City,+STI+Academic+Center,+University+Pkwy,+Taguig,+Metro+Manila/Ospital+ng+Makati,+Sampaguita+St,+Taguig,+1218+Metro+Manila/@14.546835,121.0527991,16z/data=!3m1!4b1!4m13!4m12!1m5!1m1!1s0x3397c8f34dcf2a31:0xb94e4975d83d70f5!2m2!1d121.0560769!2d14.55235!1m5!1m1!1s0x3397c8948318d7fd:0x9eccc6180e550315!2m2!1d121.0617567!2d14.5465072?entry=ttu"
         )
     ),
     Hospital(
         name     = "Rizal Medical Center",
         city     = "Pasig City",
-        address  = "425 Pasig Blvd, Pasig, Philippines, 1600",
+        address  = "Pasig Blvd, Pasig City",
         contact  = "(02) 8865 8400",
         hours    = "Open 24/7",
         services = listOf("Emergency room", "Trauma care", "Outpatient care", "Laboratory"),
         mapsUrl  = "https://maps.app.goo.gl/vtZteTpuCHY2efeAA",
         routeMap = HospitalRouteMap(
-            distance         = "7.2 km",
-            estimatedTime    = "18–28 mins",
-            primaryRouteName = "via C-5 Road & Pasig Blvd",
-            latitude         = 14.5726,
-            longitude        = 121.0773,
+            distance         = "3.2 km",
+            estimatedTime    = "10�15 mins drive",
+            primaryRouteName = "via C-5 Road Northbound",
+            latitude         = 14.5632873,
+            longitude        = 121.0660398,
+            waypoints = listOf(
+                GeoWaypoint(14.55235, 121.0560769, "STI"),
+                GeoWaypoint(14.5560, 121.0580, "C-5 North Entry"),
+                GeoWaypoint(14.5600, 121.0620, "C-5 / Kalayaan"),
+                GeoWaypoint(14.5625, 121.0650, "Bagong Ilog Bridge"),
+                GeoWaypoint(14.5632873, 121.0660398, "Rizal Med")
+            ),
+            landmarks = listOf(
+                Landmark("PhilPlans / Kalayaan C-5 Intersection", "??"),
+                Landmark("Bagong Ilog Flyover / Pasig River", "??"),
+                Landmark("Bagong Ilog Elementary School", "??"),
+                Landmark("Rizal Medical Center Main Gate", "??")
+            ),
             steps = listOf(
-                RouteStep("Head East on 32nd St and merge onto C-5 Road Northbound", "2.0 km"),
-                RouteStep("Continue on C-5 past Libis area toward Pasig", "2.5 km"),
-                RouteStep("Take the Pasig Blvd exit and turn Left", "1.5 km"),
-                RouteStep("Continue on Pasig Blvd; Rizal Medical Center on the right", "1.2 km")
-            )
+                RouteStep("Head north on University Parkway, merge onto C-5 Road Northbound", "1.5 km"),
+                RouteStep("Cross Bagong Ilog Bridge over the Pasig River", "1.0 km"),
+                RouteStep("Exit onto Pasig Boulevard", "500 m"),
+                RouteStep("Arrive at Rizal Medical Center on Pasig Blvd", "Arrival")
+            ),
+            directionUrl = "https://www.google.com/maps/dir/STI+College+-+Global+City,+STI+Academic+Center,+University+Pkwy,+Taguig,+Metro+Manila/Rizal+Medical+Center,+Pasig+Blvd,+Pasig,+1600+Metro+Manila/@14.55969,121.0506866,15z/data=!3m1!4b1!4m13!4m12!1m5!1m1!1s0x3397c8f34dcf2a31:0xb94e4975d83d70f5!2m2!1d121.0560769!2d14.55235!1m5!1m1!1s0x3397c864ef31dd67:0x4a6a4e6897fd2ebf!2m2!1d121.0660398!2d14.5632873?entry=ttu"
         )
     ),
 )
 
 private val cities = listOf("All", "Taguig City", "Makati City", "Pateros", "Pasig City")
 
-/** Exposed for the global search index. */
 val allHospitals: List<Hospital> = hospitals
 
-// ── Screen ────────────────────────────────────────────────────────────────────
+// -- Screen --------------------------------------------------------------------
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -241,7 +340,7 @@ fun HospitalsScreen() {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // ── Header ────────────────────────────────────────────────────────────
+        // -- Header ------------------------------------------------------------
         Column(
             modifier = Modifier
                 .background(MaterialTheme.colorScheme.primary)
@@ -252,17 +351,17 @@ fun HospitalsScreen() {
                 color = MaterialTheme.colorScheme.onPrimary)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Tap any hospital card to view the step-by-step route from STI Global City.",
+                "Tap any hospital card to view the accurate route from STI Global City with landmarks.",
                 fontSize = 12.sp,
                 color    = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
             )
         }
 
-        // ── Search bar ────────────────────────────────────────────────────────
+        // -- Search bar --------------------------------------------------------
         OutlinedTextField(
             value         = query,
             onValueChange = { query = it },
-            placeholder   = { Text("Search facilities…", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            placeholder   = { Text("Search facilities�", color = MaterialTheme.colorScheme.onSurfaceVariant) },
             leadingIcon   = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             singleLine    = true,
             shape         = FieldShape,
@@ -277,7 +376,7 @@ fun HospitalsScreen() {
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         )
 
-        // ── City filter chips ─────────────────────────────────────────────────
+        // -- City filter chips -------------------------------------------------
         Row(
             modifier              = Modifier
                 .horizontalScroll(rememberScrollState())
@@ -313,19 +412,19 @@ fun HospitalsScreen() {
             items(results) { h ->
                 HospitalCard(
                     hospital = h,
-                    onRoute  = { selectedHospital = h },   // open route sheet
+                    onRoute  = { selectedHospital = h },
                     onCall   = { dial(h.contact) }
                 )
             }
             item {
                 Spacer(Modifier.height(8.dp))
-                DisclaimerRow("Six curated facilities. Tap a card for route details. Always call 911 for life-threatening emergencies.")
+                DisclaimerRow("Six curated facilities near STI Global City. Tap a card for accurate route details with landmarks. Always call 911 for life-threatening emergencies.")
                 Spacer(Modifier.height(16.dp))
             }
         }
     }
 
-    // ── Route detail bottom sheet ─────────────────────────────────────────────
+    // -- Route detail bottom sheet ---------------------------------------------
     selectedHospital?.let { h ->
         ModalBottomSheet(
             onDismissRequest = { selectedHospital = null },
@@ -335,14 +434,12 @@ fun HospitalsScreen() {
             HospitalRouteDetailContent(
                 hospital  = h,
                 onClose   = { selectedHospital = null },
-                onOpenMaps = { openMaps(h.mapsUrl) },
+                onOpenMaps = { h.routeMap?.directionUrl?.let { openMaps(it) } ?: openMaps(h.mapsUrl) },
                 onCall    = { dial(h.contact) }
             )
         }
     }
 }
-
-// ── Hospital card ─────────────────────────────────────────────────────────────
 
 @Composable
 private fun HospitalCard(hospital: Hospital, onRoute: () -> Unit, onCall: () -> Unit) {
@@ -352,7 +449,6 @@ private fun HospitalCard(hospital: Hospital, onRoute: () -> Unit, onCall: () -> 
         modifier = Modifier.fillMaxWidth().clickable(onClick = onRoute)
     ) {
         Column(Modifier.padding(16.dp)) {
-            // Name + 24/7 badge
             Row(verticalAlignment = Alignment.Top) {
                 Icon(Icons.Filled.LocalHospital, null,
                     tint     = MaterialTheme.colorScheme.primary,
@@ -371,7 +467,6 @@ private fun HospitalCard(hospital: Hospital, onRoute: () -> Unit, onCall: () -> 
 
             Spacer(Modifier.height(6.dp))
 
-            // Address
             Row(verticalAlignment = Alignment.Top) {
                 Icon(Icons.Filled.LocationOn, null,
                     tint     = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -383,7 +478,6 @@ private fun HospitalCard(hospital: Hospital, onRoute: () -> Unit, onCall: () -> 
 
             Spacer(Modifier.height(4.dp))
 
-            // Contact + distance badge
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Phone, null,
                     tint     = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -393,7 +487,7 @@ private fun HospitalCard(hospital: Hospital, onRoute: () -> Unit, onCall: () -> 
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 hospital.routeMap?.let { rm ->
                     Spacer(Modifier.width(10.dp))
-                    Text("• ${rm.distance}",
+                    Text("� ${rm.distance}",
                         fontSize   = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color      = MaterialTheme.colorScheme.primary)
@@ -402,7 +496,6 @@ private fun HospitalCard(hospital: Hospital, onRoute: () -> Unit, onCall: () -> 
 
             Spacer(Modifier.height(8.dp))
 
-            // Service chips
             Row(
                 modifier              = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -451,8 +544,6 @@ private fun HospitalCard(hospital: Hospital, onRoute: () -> Unit, onCall: () -> 
     }
 }
 
-// ── Route detail sheet (from teammate's branch, re-themed) ───────────────────
-
 @Composable
 private fun HospitalRouteDetailContent(
     hospital:    Hospital,
@@ -471,7 +562,6 @@ private fun HospitalRouteDetailContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
-        // ── Header ────────────────────────────────────────────────────────────
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier          = Modifier.fillMaxWidth()
@@ -490,25 +580,24 @@ private fun HospitalRouteDetailContent(
         Spacer(Modifier.height(14.dp))
 
         if (routeMap != null) {
-            // ── Canvas route map visualization ────────────────────────────────
             Card(
                 shape    = RoundedCornerShape(14.dp),
                 colors   = CardDefaults.cardColors(containerColor = primary.copy(alpha = 0.08f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("ROUTE MAP", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    Text("ACCURATE ROUTE MAP", fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         color = primary, letterSpacing = 1.sp)
                     Spacer(Modifier.height(8.dp))
-                    RouteMapCanvas(primary = primary, inkMain = onSurface)
+                    GeographicRouteCanvas(waypoints = routeMap.waypoints, primary = primary, onSurface = onSurface)
                     Spacer(Modifier.height(8.dp))
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier              = Modifier.fillMaxWidth()
                     ) {
-                        Text("🎓 STI Global City", fontSize = 11.sp,
+                        Text("?? STI Global City", fontSize = 11.sp,
                             fontWeight = FontWeight.Bold, color = primary)
-                        Text("🏥 ${hospital.name.take(22)}…", fontSize = 11.sp,
+                        Text("?? ${hospital.name.take(25)}�", fontSize = 11.sp,
                             fontWeight = FontWeight.Bold, color = onSurface)
                     }
                 }
@@ -516,7 +605,6 @@ private fun HospitalRouteDetailContent(
 
             Spacer(Modifier.height(14.dp))
 
-            // ── Summary chips ─────────────────────────────────────────────────
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier              = Modifier.fillMaxWidth()
@@ -545,8 +633,7 @@ private fun HospitalRouteDetailContent(
 
             Spacer(Modifier.height(18.dp))
 
-            // ── Step-by-step directions ───────────────────────────────────────
-            Text("Step-by-step directions", fontSize = 14.sp,
+            Text("Turn-by-Turn Route & Landmarks", fontSize = 14.sp,
                 fontWeight = FontWeight.Bold, color = onSurface)
             Spacer(Modifier.height(10.dp))
 
@@ -582,10 +669,23 @@ private fun HospitalRouteDetailContent(
                 }
             }
 
+            Spacer(Modifier.height(16.dp))
+
+            Text("Landmarks Along Route", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = onSurface)
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                routeMap.landmarks.forEach { landmark ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(landmark.emoji, fontSize = 14.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(landmark.name, fontSize = 12.sp, color = onSurfaceVariant)
+                    }
+                }
+            }
+
             Spacer(Modifier.height(20.dp))
         }
 
-        // ── Action buttons ────────────────────────────────────────────────────
         Button(
             onClick  = onOpenMaps,
             colors   = ButtonDefaults.buttonColors(containerColor = primary),
@@ -596,7 +696,7 @@ private fun HospitalRouteDetailContent(
                 tint     = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Open in Google Maps", fontWeight = FontWeight.Bold,
+            Text("Open Route in Google Maps", fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimary)
         }
 
@@ -617,62 +717,94 @@ private fun HospitalRouteDetailContent(
     }
 }
 
-// ── Route map canvas (from teammate's branch) ─────────────────────────────────
+// -- Geographic route canvas with accurate waypoint plotting -------------------
 
 @Composable
-private fun RouteMapCanvas(primary: Color, inkMain: Color) {
+private fun GeographicRouteCanvas(waypoints: List<GeoWaypoint>, primary: Color, onSurface: Color) {
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(110.dp)
+            .height(140.dp)
     ) {
         val w = size.width
         val h = size.height
 
-        // Background grid lines (simulating map streets)
-        val gridColor = primary.copy(alpha = 0.12f)
-        for (i in 1..4) {
-            drawLine(gridColor, Offset(0f, h * i / 5), Offset(w, h * i / 5), strokeWidth = 1.5f)
-            drawLine(gridColor, Offset(w * i / 5, 0f), Offset(w * i / 5, h), strokeWidth = 1.5f)
+        if (waypoints.size < 2) return@Canvas
+
+        // Calculate geographic bounds
+        val minLat = waypoints.minOf { it.lat }
+        val maxLat = waypoints.maxOf { it.lat }
+        val minLon = waypoints.minOf { it.lon }
+        val maxLon = waypoints.maxOf { it.lon }
+
+        val latRange = maxLat - minLat
+        val lonRange = maxLon - minLon
+
+        // Add padding (15% margin)
+        val padding = 0.15f
+        val effectiveW = w * (1 - 2 * padding)
+        val effectiveH = h * (1 - 2 * padding)
+
+        // Convert GPS to canvas coordinates
+        fun gpsToCanvas(lat: Double, lon: Double): Offset {
+            val x = ((lon - minLon) / lonRange * effectiveW + w * padding).toFloat()
+            val y = (h - ((lat - minLat) / latRange * effectiveH + h * padding)).toFloat()
+            return Offset(x, y)
         }
 
-        // Curved route path
-        val path = Path().apply {
-            moveTo(30f, h * 0.7f)
-            cubicTo(
-                w * 0.3f, h * 0.2f,
-                w * 0.6f, h * 0.9f,
-                w - 30f, h * 0.3f
-            )
+        // Background grid (representing street grid)
+        val gridColor = primary.copy(alpha = 0.08f)
+        for (i in 1..6) {
+            drawLine(gridColor, Offset(0f, h * i / 7), Offset(w, h * i / 7), strokeWidth = 1.5f)
+            drawLine(gridColor, Offset(w * i / 7, 0f), Offset(w * i / 7, h), strokeWidth = 1.5f)
+        }
+
+        // Convert waypoints to canvas coordinates
+        val canvasPoints = waypoints.map { gpsToCanvas(it.lat, it.lon) }
+
+        // Draw route path
+        val path = Path()
+        path.moveTo(canvasPoints[0].x, canvasPoints[0].y)
+        for (i in 1 until canvasPoints.size) {
+            path.lineTo(canvasPoints[i].x, canvasPoints[i].y)
         }
 
         // Outer glow
-        drawPath(path, color = primary.copy(alpha = 0.25f), style = Stroke(width = 10f))
+        drawPath(path, color = primary.copy(alpha = 0.25f), style = Stroke(width = 12f))
 
-        // Dashed route line
+        // Main route line (dashed)
         drawPath(
             path  = path,
             color = primary,
             style = Stroke(
-                width      = 5f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(15f, 10f), 0f)
+                width      = 6f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(20f, 12f), 0f)
             )
         )
 
-        // Origin node — STI Global City
-        val start = Offset(30f, h * 0.7f)
-        drawCircle(color = primary, radius = 12f, center = start)
-        drawCircle(color = Color.White, radius = 6f, center = start)
-
-        // Destination node — Hospital
-        val end = Offset(w - 30f, h * 0.3f)
-        drawCircle(color = inkMain,    radius = 14f, center = end)
-        drawCircle(color = Color.Red,  radius = 8f,  center = end)
-        drawCircle(color = Color.White, radius = 3f, center = end)
+        // Draw waypoint markers
+        canvasPoints.forEachIndexed { index, point ->
+            when (index) {
+                0 -> {
+                    // Origin (STI) - Green marker
+                    drawCircle(color = Color(0xFF1E7D4F), radius = 14f, center = point)
+                    drawCircle(color = Color.White, radius = 7f, center = point)
+                }
+                canvasPoints.lastIndex -> {
+                    // Destination (Hospital) - Red hospital marker
+                    drawCircle(color = Color.Red, radius = 15f, center = point)
+                    drawCircle(color = Color.White, radius = 8f, center = point)
+                    drawCircle(color = Color.Red, radius = 3f, center = point)
+                }
+                else -> {
+                    // Intermediate waypoint - small dot
+                    drawCircle(color = primary, radius = 6f, center = point)
+                    drawCircle(color = Color.White, radius = 2.5f, center = point)
+                }
+            }
+        }
     }
 }
-
-// ── Route summary chip ────────────────────────────────────────────────────────
 
 @Composable
 private fun RouteChip(label: String, value: String, modifier: Modifier = Modifier) {

@@ -90,16 +90,47 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             session  = session
         ) { result ->
             when (result) {
-                is FirebaseAuthManager.LoginResult.Success ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading   = false,
-                            authSuccess = AuthSuccessData(
-                                token = result.uid, email = email,
-                                userId = result.uid, role = "user"
+                is FirebaseAuthManager.LoginResult.Success -> {
+                    // Load profile from Firestore to get fullName
+                    val uid = result.uid
+                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                        .collection("users").document(uid).get()
+                        .addOnSuccessListener { snap ->
+                            val firstName = snap.getString("first_name") ?: ""
+                            val lastName = snap.getString("last_name") ?: ""
+                            val fullName = "$firstName $lastName".trim().ifBlank { email.substringBefore('@') }
+                            
+                            session.saveSosProfile(
+                                ecName = snap.getString("emergencyContactName") ?: "",
+                                ecPhone = snap.getString("emergencyContactPhone") ?: "",
+                                bloodType = snap.getString("blood_type") ?: "",
+                                fullName = fullName,
+                                allergies = snap.getString("allergies") ?: "",
+                                conditions = snap.getString("medicalConditions") ?: ""
                             )
-                        )
-                    }
+                            
+                            _uiState.update {
+                                it.copy(
+                                    isLoading   = false,
+                                    authSuccess = AuthSuccessData(
+                                        token = result.uid, email = email,
+                                        userId = result.uid, role = "user"
+                                    )
+                                )
+                            }
+                        }
+                        .addOnFailureListener {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading   = false,
+                                    authSuccess = AuthSuccessData(
+                                        token = result.uid, email = email,
+                                        userId = result.uid, role = "user"
+                                    )
+                                )
+                            }
+                        }
+                }
                 is FirebaseAuthManager.LoginResult.NeedsDeviceVerification ->
                     _uiState.update {
                         it.copy(
@@ -227,16 +258,51 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     fun completeRegistration(email: String, password: String, studentNumber: String) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
+            // Build full name from SignUpDraft
+            val fullName = buildString {
+                append(com.example.loginapp.data.SignUpDraft.firstName.trim())
+                val mid = com.example.loginapp.data.SignUpDraft.middleName.trim()
+                if (!com.example.loginapp.data.SignUpDraft.middleNameNA && mid.isNotBlank()) append(" $mid")
+                append(" ${com.example.loginapp.data.SignUpDraft.lastName.trim()}")
+            }.ifBlank { email.substringBefore('@') }
+            
+            // Get primary emergency contact (prefer mother, then father, then first extra contact)
+            val emergencyContact = when {
+                com.example.loginapp.data.SignUpDraft.mother.name.isNotBlank() ->
+                    com.example.loginapp.data.SignUpDraft.mother
+                com.example.loginapp.data.SignUpDraft.father.name.isNotBlank() ->
+                    com.example.loginapp.data.SignUpDraft.father
+                com.example.loginapp.data.SignUpDraft.extraContacts.isNotEmpty() ->
+                    com.example.loginapp.data.SignUpDraft.extraContacts.first()
+                else -> com.example.loginapp.data.EmergencyContact()
+            }
+            
             val ktorResult = repo.register(email, password, studentNumber)
             FirebaseAuthManager.completeVerifiedSignUp(
-                email     = email,
-                password  = password,
-                studentId = studentNumber,
-                schoolId  = "STI College Global City",
-                campus    = "STI College Global City",
+                email                 = email,
+                password              = password,
+                studentId             = studentNumber,
+                schoolId              = "STI College Global City",
+                campus                = "STI College Global City",
+                firstName             = fullName.split(" ").firstOrNull() ?: "",
+                lastName              = fullName.split(" ").lastOrNull() ?: "",
+                fullName              = fullName,
+                bloodType             = com.example.loginapp.data.SignUpDraft.bloodType,
+                allergies             = com.example.loginapp.data.SignUpDraft.allergies,
+                conditions            = com.example.loginapp.data.SignUpDraft.conditions.joinToString(", "),
+                emergencyContactName  = emergencyContact.name,
+                emergencyContactPhone = emergencyContact.number,
                 deviceId  = deviceId,
                 session   = session,
                 onSuccess = { uid ->
+                    // Save full name to session so greeting card can use it
+                    session.saveSosProfile(
+                        ecName    = session.getEcName(),
+                        ecPhone   = session.getEcPhone(),
+                        bloodType = com.example.loginapp.data.SignUpDraft.bloodType,
+                        fullName  = fullName
+                    )
+                    
                     val successData = when (ktorResult) {
                         is AuthResult.Success -> ktorResult.data
                         else -> AuthSuccessData(
@@ -272,3 +338,6 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(needsDeviceVerification = false, pendingUid = "", pendingEmail = "")
     }
 }
+
+
+

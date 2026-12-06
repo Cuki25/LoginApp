@@ -32,7 +32,7 @@ object S {
     fun homeSubtitle(l: AppLanguage)      = str(
         "STI College Global City · stay ready, help is one tap away.",
         "STI College Global City · maging handa, ang tulong ay isang pindutin lamang.",  l)
-    fun homeCheckSymptoms(l: AppLanguage) = str("Check Symptoms",   "Suriin ang Sintomas", l)
+    fun homeCheckSymptoms(l: AppLanguage) = str("Check for\nStroke",   "Suriin ang\nStroke", l)
     fun homeQuickAccess(l: AppLanguage)   = str("QUICK ACCESS",     "MABILIS NA ACCESS",   l)
     fun homeFirstAidTile(l: AppLanguage)  = str("First-Aid\nGuides","Gabay sa\nUnang Lunas", l)
     fun homeHospitalsTile(l: AppLanguage) = str("Hospitals",        "Ospital",             l)
@@ -155,8 +155,8 @@ object S {
     // ── About ─────────────────────────────────────────────────────────────────
     fun aboutVersion(l: AppLanguage)     = str("Version 1.0.0",    "Bersyon 1.0.0",          l)
     fun aboutBody(l: AppLanguage)        = str(
-        "MedKit is an offline-first campus emergency triage app designed for STI College Global City students. It provides first-aid step guides, hospital directories, symptom checking, and speed-dial for emergency services.",
-        "Ang MedKit ay isang offline-first na app para sa emergency triage ng campus, dinisenyo para sa mga estudyante ng STI College Global City. Nagbibigay ito ng mga gabay sa unang lunas, direktoryo ng ospital, pagsusuri ng sintomas, at mabilis na pagtawag para sa mga serbisyong pang-emergency.", l)
+        "MedKit is a cloud-connected emergency and first-aid assistance app built for STI College Global City. It provides step-by-step first-aid guides with English/Tagalog text and voice playback, BE-FAST stroke screening, campus-to-hospital route guidance, emergency speed-dial, one-tap SOS siren alerts, and encrypted student medical ID lookup.",
+        "Ang MedKit ay isang cloud-connected na app para sa emergency at unang lunas na ginawa para sa STI College Global City. Nagbibigay ito ng step-by-step na gabay sa unang lunas na may English/Tagalog na teksto at voice playback, BE-FAST stroke screening, ruta mula campus hanggang ospital, emergency speed-dial, one-tap SOS siren alerts, at naka-encrypt na student medical ID lookup.", l)
     fun aboutDisclaimer(l: AppLanguage)  = str(
         "⚠️ Medical Disclaimer: All guidance is preliminary first aid only and does not replace professional medical care. Always call 911 for life-threatening emergencies.",
         "⚠️ Disclaimer sa Medikal: Ang lahat ng gabay ay paunang lunas lamang at hindi pumapalit sa propesyonal na pag-aalaga ng kalusugan. Laging tumawag ng 911 para sa emergency.", l)
@@ -459,3 +459,5 @@ object NewDeviceS {
         "Verify new device",
         "I-verify ang bagong device",                                                                    l)
 }
+
+

@@ -82,17 +82,20 @@ object FirebaseAuthManager {
      * full user record to Firestore, and saves the session locally.
      */
     fun completeVerifiedSignUp(
-        email:        String,
-        password:     String,
-        studentId:    String,
-        schoolId:     String,
-        campus:       String,
-        firstName:    String    = "",
-        lastName:     String    = "",
-        bloodType:    String    = "",
-        allergies:    String    = "",
-        conditions:   String    = "",
-        deviceId:     String    = "",
+        email:                String,
+        password:             String,
+        studentId:            String,
+        schoolId:             String,
+        campus:               String,
+        firstName:            String    = "",
+        lastName:             String    = "",
+        fullName:             String    = "",
+        bloodType:            String    = "",
+        allergies:            String    = "",
+        conditions:           String    = "",
+        emergencyContactName:  String    = "",
+        emergencyContactPhone: String    = "",
+        deviceId:             String    = "",
         session:      SessionManager,
         onSuccess:    (uid: String) -> Unit,
         onError:      (message: String) -> Unit
@@ -105,6 +108,13 @@ object FirebaseAuthManager {
                 val encKey  = generateKey()
                 val keyB64  = keyToBase64(encKey)
 
+                val fullNameValue = fullName.ifBlank {
+                    buildString {
+                        append(firstName.trim())
+                        if (lastName.isNotBlank()) append(" ${lastName.trim()}")
+                    }.trim()
+                }
+                
                 val doc = mapOf(
                     "uid"            to uid,
                     "email"          to email,
@@ -121,7 +131,17 @@ object FirebaseAuthManager {
                     "enc_key"        to keyB64,
                     // Trusted devices
                     "trusted_devices" to listOf(deviceId).filter { it.isNotBlank() },
-                    "created_at"     to FieldValue.serverTimestamp()
+                    // -- Unencrypted search index fields for cross-device lookup --
+                    "fullName"                  to fullNameValue,
+                    "fullNameLower"             to fullNameValue.trim().lowercase(),
+                    "studentNumber"             to studentId.trim(),
+                    "studentNumberNormalized"   to studentId.trim().replace(Regex("[\\s-]"), "").uppercase(),
+                    "bloodType"                 to bloodType.trim(),
+                    "allergies"                 to allergies.trim(),
+                    "medicalConditions"         to conditions.trim(),
+                    "emergencyContactName"      to emergencyContactName.trim(),
+                    "emergencyContactPhone"     to emergencyContactPhone.trim(),
+                    "created_at"                to FieldValue.serverTimestamp()
                 )
 
                 db.collection("users").document(uid).set(doc)
@@ -258,3 +278,5 @@ object FirebaseAuthManager {
         else                                    -> raw
     }
 }
+
+

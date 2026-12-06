@@ -53,11 +53,15 @@ fun RegisterScreen(
     LaunchedEffect(uiState.otpSent) {
         if (uiState.otpSent) {
             viewModel.clearOtpSent()
-            val fullName = buildString {
-                append(firstName.trim())
-                if (!middleNA && middleName.isNotBlank()) append(" ${middleName.trim()}")
-                append(" ${lastName.trim()}")
-            }
+            // Store names in SignUpDraft for later use
+            com.example.loginapp.data.SignUpDraft.firstName = firstName.trim()
+            com.example.loginapp.data.SignUpDraft.middleName = middleName.trim()
+            com.example.loginapp.data.SignUpDraft.middleNameNA = middleNA
+            com.example.loginapp.data.SignUpDraft.lastName = lastName.trim()
+            com.example.loginapp.data.SignUpDraft.email = email.trim().lowercase()
+            com.example.loginapp.data.SignUpDraft.password = password
+            com.example.loginapp.data.SignUpDraft.studentNumber = studentNumber.trim()
+            
             onOtpSent(email.trim().lowercase(), password, studentNumber.trim())
         }
     }

@@ -29,12 +29,15 @@ import java.util.*
 @Composable
 fun FirstAidModuleScreen(
     moduleId:    String,
+    lang:        AppLanguage,
     onBack:      () -> Unit,
     onDial:      () -> Unit,
     onHospitals: () -> Unit
 ) {
     val module  = firstAidModules.firstOrNull { it.id == moduleId } ?: firstAidModules.first()
-    val steps   = module.doSteps
+    val title   = module.getTitle(lang)
+    val steps   = module.getDoSteps(lang)
+    val avoids  = module.getAvoidSteps(lang)
     val context = LocalContext.current
 
     var currentStep   by remember { mutableIntStateOf(0) }
@@ -42,18 +45,46 @@ fun FirstAidModuleScreen(
     var ttsReady      by remember { mutableStateOf(false) }
     var isPaused      by remember { mutableStateOf(false) }
 
-    // ── TTS setup ─────────────────────────────────────────────────────────────
+    // Tagalog locale for TTS
+    val ttsLocale = if (lang == AppLanguage.TAGALOG) Locale("fil", "PH") else Locale.US
+
+    // UI strings
+    val stepLabel = if (lang == AppLanguage.TAGALOG) "HAKBANG" else "STEP"
+    val ofLabel = if (lang == AppLanguage.TAGALOG) "SA" else "OF"
+    val stepsText = if (lang == AppLanguage.TAGALOG) "hakbang" else "steps"
+    val prevText = if (lang == AppLanguage.TAGALOG) "Nakaraan" else "Prev"
+    val nextText = if (lang == AppLanguage.TAGALOG) "Susunod" else "Next"
+    val autoPlayTitle = if (lang == AppLanguage.TAGALOG) "Hands-Free Auto-Play" else "Hands-Free Auto-Play"
+    val autoPlaySubtitle = if (lang == AppLanguage.TAGALOG) "Babasahin ng TTS ang bawat hakbang at awtomatikong susunod" else "TTS reads each step and auto-advances"
+    val pauseText = if (lang == AppLanguage.TAGALOG) "Sandali" else "Pause"
+    val resumeText = if (lang == AppLanguage.TAGALOG) "Ipagpatuloy" else "Resume"
+    val restartText = if (lang == AppLanguage.TAGALOG) "Simulan Muli" else "Restart"
+    val sectionWhat = if (lang == AppLanguage.TAGALOG) "Ano ang gagawin" else "What to do"
+    val sectionAvoid = if (lang == AppLanguage.TAGALOG) "Iwasan ang mga ito" else "Avoid these"
+    val speedDialText = if (lang == AppLanguage.TAGALOG) "Speed-dial" else "Speed-dial"
+    val hospitalText = if (lang == AppLanguage.TAGALOG) "Maghanap ng ospital" else "Find hospital"
+    val disclaimerText = if (lang == AppLanguage.TAGALOG) 
+        "Ang gabay na ito ay paunang first aid at hindi pumapalit sa propesyonal na medikal na pag-aalaga. Tumawag sa 911 para sa emergency na nakabubuhay."
+    else
+        "This guidance is preliminary first aid and does not replace professional medical care. Call 911 for a life-threatening emergency."
+    val moduleHeaderText = if (lang == AppLanguage.TAGALOG) "Module ng first-aid" else "First-aid module"
+
+    // -- TTS setup -------------------------------------------------------------
     val tts = remember {
         TextToSpeech(context, null)
     }
-    DisposableEffect(Unit) {
+    LaunchedEffect(ttsLocale) {
+        ttsReady = tts.setLanguage(ttsLocale) != TextToSpeech.LANG_NOT_SUPPORTED
+    }
+    DisposableEffect(lang) {
+        tts.language = ttsLocale
         onDispose { tts.stop(); tts.shutdown() }
     }
 
     // Auto-advance coroutine: waits for TTS done, delays 1.5 s, advances step
-    LaunchedEffect(autoPlay, currentStep) {
-        if (!autoPlay || isPaused) return@LaunchedEffect
-        val stepText = "Step ${currentStep + 1}. ${steps[currentStep]}"
+    LaunchedEffect(autoPlay, currentStep, lang) {
+        if (!autoPlay || isPaused || !ttsReady) return@LaunchedEffect
+        val stepText = "$stepLabel ${currentStep + 1}. ${steps[currentStep]}"
         val params   = android.os.Bundle()
         params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "step_$currentStep")
 
@@ -71,7 +102,7 @@ fun FirstAidModuleScreen(
 
         if (autoPlay && !isPaused) {
             if (currentStep < steps.size - 1) currentStep++
-            else autoPlay = false   // end of module — stop auto-play
+            else autoPlay = false   // end of module � stop auto-play
         }
     }
 
@@ -80,7 +111,7 @@ fun FirstAidModuleScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // ── Top bar ───────────────────────────────────────────────────────────
+        // -- Top bar -----------------------------------------------------------
         Row(
             modifier          = Modifier
                 .background(MaterialTheme.colorScheme.primary)
@@ -92,7 +123,7 @@ fun FirstAidModuleScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null,
                     tint = MaterialTheme.colorScheme.onPrimary)
             }
-            Text("First-aid module", fontWeight = FontWeight.Bold, fontSize = 16.sp,
+            Text(moduleHeaderText, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                 color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.weight(1f))
         }
 
@@ -102,21 +133,21 @@ fun FirstAidModuleScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp)
         ) {
-            // ── Module header ─────────────────────────────────────────────────
+            // -- Module header -------------------------------------------------
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(module.icon, fontSize = 32.sp)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(module.title, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground)
-                    Text("${steps.size} steps", fontSize = 12.sp,
+                    Text("${steps.size} $stepsText", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
             Spacer(Modifier.height(16.dp))
 
-            // ── Step illustration ─────────────────────────────────────────────
+            // -- Step illustration ---------------------------------------------
             StepIllustrationCanvas(
                 moduleId  = module.id,
                 stepIndex = currentStep,
@@ -125,9 +156,9 @@ fun FirstAidModuleScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // ── Step navigator ────────────────────────────────────────────────
+            // -- Step navigator ------------------------------------------------
             Text(
-                "STEP ${currentStep + 1} OF ${steps.size}",
+                "$stepLabel ${currentStep + 1} $ofLabel ${steps.size}",
                 fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp
             )
@@ -145,26 +176,26 @@ fun FirstAidModuleScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // ── Prev / Next controls ──────────────────────────────────────────
+            // -- Prev / Next controls ------------------------------------------
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick  = { tts.stop(); if (currentStep > 0) currentStep-- },
                     enabled  = currentStep > 0,
                     shape    = FieldShape,
                     modifier = Modifier.weight(1f)
-                ) { Text("Prev") }
+                ) { Text(prevText) }
                 Button(
                     onClick  = { tts.stop(); if (currentStep < steps.size - 1) currentStep++ },
                     enabled  = currentStep < steps.size - 1,
                     shape    = FieldShape,
                     colors   = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.weight(1f)
-                ) { Text("Next", color = MaterialTheme.colorScheme.onPrimary) }
+                ) { Text(nextText, color = MaterialTheme.colorScheme.onPrimary) }
             }
 
             Spacer(Modifier.height(8.dp))
 
-            // ── Hands-Free Auto-Play ──────────────────────────────────────────
+            // -- Hands-Free Auto-Play ------------------------------------------
             Card(
                 colors   = CardDefaults.cardColors(
                     containerColor = if (autoPlay)
@@ -187,10 +218,10 @@ fun FirstAidModuleScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Hands-Free Auto-Play", fontSize = 13.sp,
+                        Text(autoPlayTitle, fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface)
-                        Text("TTS reads each step and auto-advances",
+                        Text(autoPlaySubtitle,
                             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
@@ -214,17 +245,17 @@ fun FirstAidModuleScreen(
                             onClick  = { isPaused = !isPaused; if (isPaused) tts.stop() },
                             shape    = FieldShape,
                             modifier = Modifier.weight(1f)
-                        ) { Text(if (isPaused) "Resume" else "Pause") }
+                        ) { Text(if (isPaused) resumeText else pauseText) }
                         OutlinedButton(
                             onClick  = { tts.stop(); currentStep = 0; isPaused = false },
                             shape    = FieldShape,
                             modifier = Modifier.weight(1f)
-                        ) { Text("Restart") }
+                        ) { Text(restartText) }
                     }
                 }
             }
 
-            // ── Step dots ─────────────────────────────────────────────────────
+            // -- Step dots -----------------------------------------------------
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 steps.forEachIndexed { i, _ ->
@@ -243,7 +274,7 @@ fun FirstAidModuleScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            SectionHeader("What to do")
+            SectionHeader(sectionWhat)
             steps.forEachIndexed { i, step ->
                 NumberedRow(i + 1, step)
                 Spacer(Modifier.height(6.dp))
@@ -251,8 +282,8 @@ fun FirstAidModuleScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            SectionHeader("Avoid these")
-            module.avoidSteps.forEach { step ->
+            SectionHeader(sectionAvoid)
+            avoids.forEach { step ->
                 BulletRow(step)
                 Spacer(Modifier.height(6.dp))
             }
@@ -261,16 +292,16 @@ fun FirstAidModuleScreen(
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onDial,  shape = FieldShape, modifier = Modifier.weight(1f)) {
-                    Text("Speed-dial", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                    Text(speedDialText, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                 }
                 OutlinedButton(onClick = onHospitals, shape = FieldShape, modifier = Modifier.weight(1f)) {
-                    Text("Find hospital", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                    Text(hospitalText, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                 }
             }
 
             Spacer(Modifier.height(16.dp))
 
-            DisclaimerRow("This guidance is preliminary first aid and does not replace professional medical care. Call 911 for a life-threatening emergency.")
+            DisclaimerRow(disclaimerText)
 
             Spacer(Modifier.height(16.dp))
         }

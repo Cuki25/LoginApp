@@ -3,6 +3,7 @@ package com.example.loginapp.ui.signup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -13,24 +14,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.loginapp.data.SignUpDraft
 import com.example.loginapp.ui.components.LabeledDropdown
 import java.text.SimpleDateFormat
 import java.util.*
 
-/**
- * Step 2 (post-OTP): collects personal & medical info only.
- * Name, student number, email, and password were all captured in RegisterScreen.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SignUpBasicInfoScreen(
     onContinue: () -> Unit
 ) {
     var birthdayMillis  by remember { mutableStateOf(SignUpDraft.birthdayMillis) }
     var bloodType       by remember { mutableStateOf(SignUpDraft.bloodType.ifBlank { "Unknown" }) }
-    var allergies       by remember { mutableStateOf(SignUpDraft.allergies) }
-    var conditions      by remember { mutableStateOf(SignUpDraft.conditions.joinToString(", ")) }
+    
+    // Multi-chip allergies & conditions
+    val selectedAllergies = remember { mutableStateListOf<String>().apply { addAll(SignUpDraft.allergies.split(",").map { it.trim() }.filter { it.isNotBlank() }) } }
+    val selectedConditions = remember { mutableStateListOf<String>().apply { addAll(SignUpDraft.conditions) } }
+    var customAllergy by remember { mutableStateOf("") }
+    var customCondition by remember { mutableStateOf("") }
 
     // Emergency contact
     var ecName          by remember { mutableStateOf("") }
@@ -41,6 +43,8 @@ fun SignUpBasicInfoScreen(
     var formError       by remember { mutableStateOf<String?>(null) }
 
     val bloodOptions = listOf("Unknown","A+","A-","B+","B-","AB+","AB-","O+","O-")
+    val presetAllergies = listOf("Peanuts", "Seafood", "Penicillin", "NSAIDs", "Pollen", "Dust", "Latex")
+    val presetConditions = listOf("Asthma", "Hypertension", "Diabetes", "Heart Condition", "Epilepsy", "G6PD Deficiency")
 
     val dateText = birthdayMillis?.let {
         SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(it))
@@ -49,8 +53,8 @@ fun SignUpBasicInfoScreen(
     fun save() {
         SignUpDraft.birthdayMillis = birthdayMillis
         SignUpDraft.bloodType      = bloodType
-        SignUpDraft.allergies      = allergies
-        SignUpDraft.conditions     = conditions.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        SignUpDraft.allergies      = selectedAllergies.joinToString(", ")
+        SignUpDraft.conditions     = selectedConditions.toList()
         onContinue()
     }
 
@@ -97,25 +101,131 @@ fun SignUpBasicInfoScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // ── Allergies ─────────────────────────────────────────────────────────
-        OutlinedTextField(
-            value         = allergies,
-            onValueChange = { allergies = it },
-            label         = { Text("Known allergies") },
-            leadingIcon   = { Icon(Icons.Filled.Warning, null) },
-            modifier      = Modifier.fillMaxWidth()
-        )
+        // ── Allergies (chip-based) ────────────────────────────────────────────
+        Text("Known allergies", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        
+        // Preset chips
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            presetAllergies.forEach { allergy ->
+                val isSelected = selectedAllergies.contains(allergy)
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        if (isSelected) selectedAllergies.remove(allergy)
+                        else selectedAllergies.add(allergy)
+                    },
+                    label = { Text(allergy, fontSize = 12.sp) }
+                )
+            }
+        }
+        
+        // Selected chips (removable)
+        if (selectedAllergies.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectedAllergies.forEach { allergy ->
+                    AssistChip(
+                        onClick = { selectedAllergies.remove(allergy) },
+                        label = { Text(allergy, fontSize = 12.sp) },
+                        trailingIcon = { Icon(Icons.Filled.Close, null, modifier = Modifier.size(16.dp)) }
+                    )
+                }
+            }
+        }
+        
+        // Custom allergy input
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = customAllergy,
+                onValueChange = { customAllergy = it },
+                placeholder = { Text("Add custom allergy", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = {
+                    if (customAllergy.isNotBlank() && customAllergy.trim() !in selectedAllergies) {
+                        selectedAllergies.add(customAllergy.trim())
+                        customAllergy = ""
+                    }
+                }
+            ) {
+                Icon(Icons.Filled.Add, "Add allergy", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
 
         Spacer(Modifier.height(12.dp))
 
-        // ── Conditions ────────────────────────────────────────────────────────
-        OutlinedTextField(
-            value         = conditions,
-            onValueChange = { conditions = it },
-            label         = { Text("Known illnesses / conditions") },
-            leadingIcon   = { Icon(Icons.Filled.MedicalServices, null) },
-            modifier      = Modifier.fillMaxWidth()
-        )
+        // ── Conditions (chip-based) ───────────────────────────────────────────
+        Text("Known illnesses / conditions", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        
+        // Preset chips
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            presetConditions.forEach { condition ->
+                val isSelected = selectedConditions.contains(condition)
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        if (isSelected) selectedConditions.remove(condition)
+                        else selectedConditions.add(condition)
+                    },
+                    label = { Text(condition, fontSize = 12.sp) }
+                )
+            }
+        }
+        
+        // Selected chips (removable)
+        if (selectedConditions.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectedConditions.forEach { condition ->
+                    AssistChip(
+                        onClick = { selectedConditions.remove(condition) },
+                        label = { Text(condition, fontSize = 12.sp) },
+                        trailingIcon = { Icon(Icons.Filled.Close, null, modifier = Modifier.size(16.dp)) }
+                    )
+                }
+            }
+        }
+        
+        // Custom condition input
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = customCondition,
+                onValueChange = { customCondition = it },
+                placeholder = { Text("Add custom condition", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = {
+                    if (customCondition.isNotBlank() && customCondition.trim() !in selectedConditions) {
+                        selectedConditions.add(customCondition.trim())
+                        customCondition = ""
+                    }
+                }
+            ) {
+                Icon(Icons.Filled.Add, "Add condition", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
 
         Spacer(Modifier.height(24.dp))
 
@@ -175,7 +285,23 @@ fun SignUpBasicInfoScreen(
     }
 
     if (showDatePicker) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = birthdayMillis)
+        val today = java.time.LocalDate.now()
+        val todayMillis = java.time.ZonedDateTime.of(today, java.time.LocalTime.MAX, java.time.ZoneId.systemDefault())
+            .toInstant().toEpochMilli()
+        
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = birthdayMillis,
+            yearRange = 1920..today.year,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                    return utcTimeMillis <= todayMillis
+                }
+                override fun isSelectableYear(year: Int): Boolean {
+                    return year <= today.year
+                }
+            }
+        )
+        
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {

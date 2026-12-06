@@ -1,6 +1,10 @@
 package com.example.loginapp.ui.home
 
 import com.example.loginapp.ui.firstaid.firstAidModules
+import com.example.loginapp.ui.firstaid.title
+import com.example.loginapp.ui.firstaid.severity
+import com.example.loginapp.ui.firstaid.doSteps
+import com.example.loginapp.ui.firstaid.symptoms
 import com.example.loginapp.ui.hospitals.Hospital
 
 /** A single searchable result. */

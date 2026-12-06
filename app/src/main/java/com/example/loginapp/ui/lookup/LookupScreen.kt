@@ -12,32 +12,45 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.loginapp.ui.theme.*
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @Composable
 fun LookupScreen() {
     var searchMode  by remember { mutableStateOf(0) }     // 0 = by ID, 1 = by name
     var query       by remember { mutableStateOf("") }
-    var searchResult by remember { mutableStateOf<FakeStudent?>(null) }
+    var searchResult by remember { mutableStateOf<StudentResult?>(null) }
     var searched    by remember { mutableStateOf(false) }
+    var isLoading   by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    
+    val scope = rememberCoroutineScope()
+    val db = remember { FirebaseFirestore.getInstance() }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MedKitBackground)
+            .background(MaterialTheme.colorScheme.background)
     ) {
+        // Header
         Column(
             modifier = Modifier
-                .background(MedKitPrimary)
+                .background(MaterialTheme.colorScheme.primary)
                 .padding(horizontal = 20.dp, vertical = 20.dp)
                 .fillMaxWidth()
         ) {
-            Text("Emergency look-up", fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                color = Color.White)
+            Text(
+                "Emergency look-up",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary
+            )
         }
 
         Column(
@@ -46,68 +59,171 @@ fun LookupScreen() {
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            // ── Tab row ───────────────────────────────────────────────────────
+            // Tab row
             TabRow(
                 selectedTabIndex = searchMode,
-                containerColor   = MedKitSurface,
-                contentColor     = MedKitPrimary,
+                containerColor   = MaterialTheme.colorScheme.surface,
+                contentColor     = MaterialTheme.colorScheme.primary,
                 modifier         = Modifier.fillMaxWidth()
             ) {
-                Tab(selected = searchMode == 0, onClick = { searchMode = 0; query = ""; searched = false }) {
-                    Text("Search by Student ID", modifier = Modifier.padding(12.dp),
-                        fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Tab(
+                    selected = searchMode == 0,
+                    onClick = {
+                        searchMode = 0
+                        query = ""
+                        searched = false
+                        errorMessage = null
+                    }
+                ) {
+                    Text(
+                        "Search by Student ID",
+                        modifier = Modifier.padding(12.dp),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (searchMode == 0) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Tab(selected = searchMode == 1, onClick = { searchMode = 1; query = ""; searched = false }) {
-                    Text("Search by name", modifier = Modifier.padding(12.dp),
-                        fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Tab(
+                    selected = searchMode == 1,
+                    onClick = {
+                        searchMode = 1
+                        query = ""
+                        searched = false
+                        errorMessage = null
+                    }
+                ) {
+                    Text(
+                        "Search by name",
+                        modifier = Modifier.padding(12.dp),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (searchMode == 1) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
             Spacer(Modifier.height(16.dp))
 
-            // ── Search field ──────────────────────────────────────────────────
+            // Search field with theme-aware colors for dark mode visibility
             OutlinedTextField(
                 value         = query,
                 onValueChange = { query = it },
                 placeholder   = {
-                    Text(if (searchMode == 0) "Enter Student ID…" else "Enter full name…",
-                        color = MedKitInkFaint)
+                    Text(
+                        if (searchMode == 0) "Enter Student ID�" else "Enter full name�",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 },
                 leadingIcon   = {
-                    Icon(if (searchMode == 0) Icons.Filled.Person else Icons.Filled.Search,
-                        null, tint = MedKitInkFaint)
+                    Icon(
+                        if (searchMode == 0) Icons.Filled.Person else Icons.Filled.Search,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 },
                 singleLine    = true,
                 shape         = FieldShape,
                 colors        = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MedKitSurface,
-                    focusedContainerColor   = MedKitSurface,
-                    unfocusedBorderColor    = MedKitLine,
-                    focusedBorderColor      = MedKitPrimary
+                    focusedTextColor        = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor      = MaterialTheme.colorScheme.onSurface,
+                    cursorColor             = MaterialTheme.colorScheme.primary,
+                    focusedContainerColor   = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedBorderColor      = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor    = MaterialTheme.colorScheme.outline
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(12.dp))
 
+            // Search button with theme-aware colors
             Button(
                 onClick = {
                     searched = true
-                    searchResult = fakeSearch(query, byId = searchMode == 0)
+                    isLoading = true
+                    errorMessage = null
+                    searchResult = null
+                    
+                    scope.launch {
+                        try {
+                            val snapshot = db.collection("users").get().await()
+                            val result = searchFirestoreUsers(
+                                snapshot = snapshot,
+                                query = query,
+                                byId = searchMode == 0
+                            )
+                            searchResult = result
+                            isLoading = false
+                        } catch (e: FirebaseFirestoreException) {
+                            isLoading = false
+                            errorMessage = when (e.code) {
+                                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                                    "Permission denied. Firestore security rules must allow authenticated reads: allow read: if request.auth != null;"
+                                else ->
+                                    "Error searching: ${e.message}"
+                            }
+                        } catch (e: Exception) {
+                            isLoading = false
+                            errorMessage = "Network error: ${e.message}"
+                        }
+                    }
                 },
                 shape    = FieldShape,
-                colors   = ButtonDefaults.buttonColors(containerColor = MedKitPrimary),
+                colors   = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor   = MaterialTheme.colorScheme.onPrimary
+                ),
+                enabled  = !isLoading,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
-                Text("Search student", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        "Search student",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                }
             }
 
-            if (searched) {
+            if (searched && !isLoading) {
                 Spacer(Modifier.height(16.dp))
-                if (searchResult == null) {
-                    Text("No student found.", color = MedKitInkFaint, fontSize = 13.sp)
-                } else {
-                    StudentResultCard(searchResult!!)
+                
+                when {
+                    errorMessage != null -> {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                errorMessage!!,
+                                modifier = Modifier.padding(16.dp),
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                    searchResult == null -> {
+                        Text(
+                            "No student found.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp
+                        )
+                    }
+                    else -> {
+                        StudentResultCard(searchResult!!)
+                    }
                 }
             }
 
@@ -117,9 +233,11 @@ fun LookupScreen() {
 }
 
 @Composable
-private fun StudentResultCard(student: FakeStudent) {
+private fun StudentResultCard(student: StudentResult) {
     Card(
-        colors   = CardDefaults.cardColors(containerColor = MedKitSurface),
+        colors   = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
         shape    = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -130,31 +248,50 @@ private fun StudentResultCard(student: FakeStudent) {
                     contentAlignment = Alignment.Center,
                     modifier         = Modifier
                         .size(48.dp)
-                        .background(MedKitPrimary, RoundedCornerShape(12.dp))
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            RoundedCornerShape(12.dp)
+                        )
                 ) {
                     Text(
                         student.initials,
-                        fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        color    = Color.White
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(student.name, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                        color = MedKitInkMain)
-                    Text(student.studentId, fontSize = 12.sp, color = MedKitInkFaint)
-                    Text("STI College Global City", fontSize = 12.sp, color = MedKitInkFaint)
+                    Text(
+                        student.name,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        student.studentId,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        student.campus,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
             Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MedKitLine)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(12.dp))
 
             InfoRow("Blood type",  student.bloodType)
             InfoRow("Allergies",   student.allergies)
             InfoRow("Conditions",  student.conditions)
-            InfoRow("Emergency contact", "${student.contactName} — ${student.contactNumber}")
+            InfoRow(
+                "Emergency contact",
+                "${student.contactName} � ${student.contactPhone}"
+            )
         }
     }
 }
@@ -162,36 +299,77 @@ private fun StudentResultCard(student: FakeStudent) {
 @Composable
 private fun InfoRow(label: String, value: String) {
     Row(Modifier.padding(vertical = 4.dp)) {
-        Text("$label: ", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MedKitInkMain)
-        Text(value, fontSize = 13.sp, color = MedKitInkSoft)
+        Text(
+            "$label: ",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            value,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
-// ── Fake data for demo ────────────────────────────────────────────────────────
+// -- Firestore search logic ----------------------------------------------------
 
-data class FakeStudent(
+data class StudentResult(
     val name:          String,
     val initials:      String,
     val studentId:     String,
+    val campus:        String,
     val bloodType:     String,
     val allergies:     String,
     val conditions:    String,
     val contactName:   String,
-    val contactNumber: String
+    val contactPhone:  String
 )
 
-private val fakeStudents = listOf(
-    FakeStudent("Juan Dela Cruz", "JD", "STI-2024-001", "O+", "None known", "None known",
-        "Maria Dela Cruz", "09171234567"),
-    FakeStudent("Ana Santos", "AS", "STI-2024-002", "A+", "Penicillin", "Asthma",
-        "Pedro Santos", "09181234567")
-)
-
-private fun fakeSearch(query: String, byId: Boolean): FakeStudent? {
+private fun searchFirestoreUsers(
+    snapshot: com.google.firebase.firestore.QuerySnapshot,
+    query: String,
+    byId: Boolean
+): StudentResult? {
     if (query.isBlank()) return null
-    return if (byId) {
-        fakeStudents.firstOrNull { it.studentId.contains(query, ignoreCase = true) }
-    } else {
-        fakeStudents.firstOrNull { it.name.contains(query, ignoreCase = true) }
+    
+    val normalizedQuery = query.trim().replace(Regex("[\\s-]"), "").uppercase()
+    
+    for (doc in snapshot.documents) {
+        val match = if (byId) {
+            val studentNum = doc.getString("studentNumber") ?: ""
+            val studentNumNorm = doc.getString("studentNumberNormalized") ?: ""
+            studentNum.contains(query, ignoreCase = true) ||
+            studentNumNorm.contains(normalizedQuery, ignoreCase = true)
+        } else {
+            val fullName = doc.getString("fullName") ?: ""
+            val fullNameLower = doc.getString("fullNameLower") ?: ""
+            fullName.contains(query, ignoreCase = true) ||
+            fullNameLower.contains(query.trim().lowercase())
+        }
+        
+        if (match) {
+            val fullName = doc.getString("fullName") ?: "Unknown"
+            val initials = fullName.split(" ")
+                .mapNotNull { it.firstOrNull()?.uppercase() }
+                .take(2)
+                .joinToString("")
+                .ifBlank { "??" }
+            
+            return StudentResult(
+                name         = fullName,
+                initials     = initials,
+                studentId    = doc.getString("studentNumber") ?: "N/A",
+                campus       = doc.getString("campus") ?: "Unknown Campus",
+                bloodType    = doc.getString("bloodType") ?: "Not specified",
+                allergies    = doc.getString("allergies") ?: "None known",
+                conditions   = doc.getString("medicalConditions") ?: "None known",
+                contactName  = doc.getString("emergencyContactName") ?: "Not provided",
+                contactPhone = doc.getString("emergencyContactPhone") ?: "Not provided"
+            )
+        }
     }
+    
+    return null
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.speech.tts.TextToSpeech
+import androidx.compose.runtime.DisposableEffect
+import java.util.Locale
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
@@ -110,6 +114,7 @@ fun MainAppScaffold(
     CompositionLocalProvider(LocalAppLanguage provides lang) {
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
+                contentWindowInsets = WindowInsets(0.dp),
                 topBar = {
                     if (showBottomBar) {
                         UniformTopBar(
@@ -171,7 +176,7 @@ fun MainAppScaffold(
                         )
                     }
                     composable("firstaid") {
-                        FirstAidListScreen(onModuleClick = { id -> navController.navigate(moduleRoute(id)) })
+                        FirstAidListScreen(lang = lang, onModuleClick = { id -> navController.navigate(moduleRoute(id)) })
                     }
                     composable("hospitals") { HospitalsScreen() }
                     composable("dial")      { SpeedDialScreen() }
@@ -196,6 +201,7 @@ fun MainAppScaffold(
                         val moduleId = back.arguments?.getString("moduleId") ?: "bleeding"
                         FirstAidModuleScreen(
                             moduleId    = moduleId,
+                            lang        = lang,
                             onBack      = { navController.popBackStack() },
                             onDial      = { navController.navigate("dial") },
                             onHospitals = { navController.navigate("hospitals") }
@@ -485,10 +491,22 @@ private fun SlideOverDrawer(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsSheet(appPrefs: AppPreferences, lang: AppLanguage, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val ttsRate    by appPrefs.ttsRate.collectAsState()
     val dialConfirm by appPrefs.dialConfirm.collectAsState()
     val textScale  by appPrefs.textScale.collectAsState()
     ModalBottomSheet(onDismissRequest = onDismiss) {
+        val tts = remember {
+            TextToSpeech(context) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    // TTS initialized
+                }
+            }
+        }
+        DisposableEffect(Unit) {
+            onDispose { tts.stop(); tts.shutdown() }
+        }
+        
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text(S.settTitle(lang), fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface)
@@ -502,7 +520,16 @@ private fun SettingsSheet(appPrefs: AppPreferences, lang: AppLanguage, onDismiss
                     FilterChip(selected = ttsRate == rate, onClick = { appPrefs.setTtsRate(rate) },
                         label = { Text("${rate}x") })
                 }
-                OutlinedButton(onClick = {}, modifier = Modifier.height(32.dp),
+                OutlinedButton(onClick = {
+                    val rate = ttsRate.toFloatOrNull() ?: 1.0f
+                    tts.setSpeechRate(rate)
+                    tts.language = if (lang == AppLanguage.TAGALOG) Locale("fil", "PH") else Locale.US
+                    val sampleText = if (lang == AppLanguage.TAGALOG)
+                        "Ito ay halimbawa ng bilis ng boses ng MedKit."
+                    else
+                        "This is a sample of the MedKit voice playback speed."
+                    tts.speak(sampleText, TextToSpeech.QUEUE_FLUSH, null, "tts_test")
+                }, modifier = Modifier.height(32.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 ) { Text(S.settTest(lang), fontSize = 11.sp) }
             }
@@ -524,10 +551,10 @@ private fun SettingsSheet(appPrefs: AppPreferences, lang: AppLanguage, onDismiss
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = textScale == "standard",
-                    onClick = { appPrefs.setTextScale("standard") },
+                    onClick = { appPrefs.updateFontScale("standard") },
                     label   = { Text(S.settStandard(lang)) })
                 FilterChip(selected = textScale == "large",
-                    onClick = { appPrefs.setTextScale("large") },
+                    onClick = { appPrefs.updateFontScale("large") },
                     label   = { Text(S.settLarge(lang)) })
             }
 
@@ -623,3 +650,7 @@ private fun DrawerActionRow(
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tint)
     }
 }
+
+
+
+

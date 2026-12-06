@@ -216,19 +216,19 @@ fun AppNavigation(
             MainAppScaffold(
                 email    = session.getEmail().orEmpty(),
                 appPrefs = appPrefs,
-                onLogout = { logout(navController, session) }
+                onLogout = { logout(navController, session, appPrefs) }
             )
         }
         composable(Routes.ADMIN_DASHBOARD) {
             AdminDashboard(
                 email    = session.getEmail().orEmpty(),
-                onLogout = { logout(navController, session) }
+                onLogout = { logout(navController, session, appPrefs) }
             )
         }
         composable(Routes.SUPER_ADMIN_DASHBOARD) {
             SuperAdminDashboard(
                 email    = session.getEmail().orEmpty(),
-                onLogout = { logout(navController, session) }
+                onLogout = { logout(navController, session, appPrefs) }
             )
         }
     }
@@ -245,9 +245,11 @@ private fun finishProfileSetup(navController: NavHostController, session: Sessio
     }
 }
 
-private fun logout(navController: NavHostController, session: SessionManager) {
+private fun logout(navController: NavHostController, session: SessionManager, appPrefs: AppPreferences) {
+    appPrefs.setDarkMode(false)
     session.clearSession()
     SignUpDraft.clear()
     com.example.loginapp.FirebaseAuthManager.signOut()
     navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
 }
+

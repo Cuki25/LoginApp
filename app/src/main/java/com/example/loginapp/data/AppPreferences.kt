@@ -44,6 +44,23 @@ class AppPreferences(context: Context) {
     val textScale: StateFlow<String> = _textScale.asStateFlow()
     fun setTextScale(scale: String) { prefs.edit().putString(KEY_TEXT_SCALE, scale).apply(); _textScale.value = scale }
 
+    // -- Font scale as Float for Compose density -------------------------------
+    private val _fontScale = MutableStateFlow(textScaleToFloat(prefs.getString(KEY_TEXT_SCALE, "standard") ?: "standard"))
+    val fontScale: StateFlow<Float> = _fontScale.asStateFlow()
+    
+    private fun textScaleToFloat(scale: String): Float = when (scale) {
+        "small"       -> 0.85f
+        "standard"    -> 1.0f
+        "large"       -> 1.15f
+        "extra_large" -> 1.30f
+        else          -> 1.0f
+    }
+    
+    fun updateFontScale(scale: String) {
+        setTextScale(scale)
+        _fontScale.value = textScaleToFloat(scale)
+    }
+
     companion object {
         private const val PREFS_NAME      = "medkit_prefs"
         private const val KEY_DARK_MODE   = "dark_mode"
@@ -54,3 +71,4 @@ class AppPreferences(context: Context) {
         private const val KEY_TEXT_SCALE  = "text_scale"
     }
 }
+

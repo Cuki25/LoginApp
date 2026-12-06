@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.loginapp.data.EmergencyContact
 import com.example.loginapp.data.SignUpDraft
 
@@ -164,9 +165,16 @@ private fun ContactBlock(
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = state.number,
-                onValueChange = { state.number = it },
+                onValueChange = { state.number = com.example.loginapp.util.Validation.filterPhoneInput(it) },
                 label = { Text("Number") },
                 singleLine = true,
+                placeholder = { Text("+639171234567 or 9171234567") },
+                isError = com.example.loginapp.util.Validation.phoneError(state.number) != null && state.number.isNotBlank(),
+                supportingText = {
+                    com.example.loginapp.util.Validation.phoneError(state.number)?.let { err ->
+                        if (state.number.isNotBlank()) Text(err, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                    }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth()
             )

@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeviceUnknown
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Shield
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.loginapp.data.AuthSuccessData
@@ -51,10 +53,20 @@ fun OtpVerificationScreen(
     onNewDeviceVerified: () -> Unit  = {},
     onResend:           () -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val lang     = LocalAppLanguage.current
+    val uiState    by viewModel.uiState.collectAsState()
+    val lang        = LocalAppLanguage.current
+    val clipboard   = LocalClipboardManager.current
 
     var code by remember { mutableStateOf("") }
+
+    fun handlePastedCode(newCode: String) {
+        val digits = newCode.filter { it.isDigit() }.take(6)
+        code = digits
+        viewModel.clearError()
+        if (digits.length == 6) {
+            viewModel.verifyOtp(email, digits)
+        }
+    }
 
     // Registration path: OTP verified → call completeRegistration
     LaunchedEffect(uiState.otpVerified) {
@@ -182,12 +194,36 @@ fun OtpVerificationScreen(
         OtpInputRow(
             code         = code,
             onCodeChange = { newCode ->
-                if (newCode.length <= 6 && newCode.all { it.isDigit() }) {
+                if (newCode.length > 1) {
+                    // Pasted multiple digits from Gmail/clipboard
+                    handlePastedCode(newCode)
+                } else if (newCode.length <= 6 && newCode.all { it.isDigit() }) {
                     code = newCode
                     viewModel.clearError()
                 }
             }
         )
+
+        Spacer(Modifier.height(10.dp))
+
+        // ── Paste Code button ─────────────────────────────────────────────────
+        OutlinedButton(
+            onClick = {
+                clipboard.getText()?.text?.let { pastedText ->
+                    handlePastedCode(pastedText)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape    = RoundedCornerShape(10.dp),
+            border   = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            Icon(Icons.Filled.ContentPaste, null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Paste Code", color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
 
         // ── Error ─────────────────────────────────────────────────────────────
         uiState.errorMessage?.let { msg ->
