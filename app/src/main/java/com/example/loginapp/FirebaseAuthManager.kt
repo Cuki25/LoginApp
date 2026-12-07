@@ -134,7 +134,9 @@ object FirebaseAuthManager {
                     // -- Unencrypted search index fields for cross-device lookup --
                     "fullName"                  to fullNameValue,
                     "fullNameLower"             to fullNameValue.trim().lowercase(),
+                    "full_name"                 to fullNameValue,
                     "studentNumber"             to studentId.trim(),
+                    "student_number"            to studentId.trim(),
                     "studentNumberNormalized"   to studentId.trim().replace(Regex("[\\s-]"), "").uppercase(),
                     "bloodType"                 to bloodType.trim(),
                     "allergies"                 to allergies.trim(),

@@ -86,7 +86,7 @@ private val STI_ORIGIN = GeoWaypoint(14.55235, 121.0560769, "STI College BGC")
 
 private val hospitals = listOf(
     Hospital(
-        name     = "St. Luke's Medical Center — Global City",
+        name     = "St. Luke's Medical Center â€” Global City",
         city     = "Taguig City",
         address  = "5th Ave corner 32nd Street, Bonifacio Global City, Taguig",
         contact  = "(02) 8789 7700",
@@ -95,7 +95,7 @@ private val hospitals = listOf(
         mapsUrl  = "https://maps.app.goo.gl/T9JuaXzySAs9xCZd6",
         routeMap = HospitalRouteMap(
             distance         = "1.1 km",
-            estimatedTime    = "4–6 mins drive (~13 mins walk)",
+            estimatedTime    = "4â€“6 mins drive (~13 mins walk)",
             primaryRouteName = "via University Pkwy & 32nd Street",
             latitude         = 14.5550704,
             longitude        = 121.0482642,
@@ -116,7 +116,7 @@ private val hospitals = listOf(
                 RouteStep("Head northwest on University Parkway", "250 m"),
                 RouteStep("Turn right onto 32nd Street", "400 m"),
                 RouteStep("Cross 9th Ave and 7th Ave, continue on 32nd St", "350 m"),
-                RouteStep("Arrive at 5th Avenue corner 32nd St — St. Luke's on right", "Arrival")
+                RouteStep("Arrive at 5th Avenue corner 32nd St ï¿½ St. Luke's on right", "Arrival")
             ),
             directionUrl = "https://www.google.com/maps/dir/STI+College+-+Global+City,+STI+Academic+Center,+University+Pkwy,+Taguig,+Metro+Manila/St.+Luke's+Medical+Center+-+BGC,+5th+Ave,+Taguig,+1634+Metro+Manila/@14.5539764,121.0496675,17z/data=!3m1!4b1!4m13!4m12!1m5!1m1!1s0x3397c8f34dcf2a31:0xb94e4975d83d70f5!2m2!1d121.0560769!2d14.55235!1m5!1m1!1s0x3397c8f6d97d4a9b:0x185dbfb0e8c281cd!2m2!1d121.0482642!2d14.5550704?entry=ttu"
         )
@@ -131,7 +131,7 @@ private val hospitals = listOf(
         mapsUrl  = "https://maps.app.goo.gl/LhbxPF34JDoVrq8d9",
         routeMap = HospitalRouteMap(
             distance         = "3.4 km",
-            estimatedTime    = "10–14 mins drive",
+            estimatedTime    = "10â€“14 mins drive",
             primaryRouteName = "via C-5 Road Southbound",
             latitude         = 14.5308767,
             longitude        = 121.0653207,
@@ -167,7 +167,7 @@ private val hospitals = listOf(
         mapsUrl  = "https://maps.app.goo.gl/s3fUa3TZk4tE84Mw7",
         routeMap = HospitalRouteMap(
             distance         = "5.2 km",
-            estimatedTime    = "15–22 mins drive",
+            estimatedTime    = "15â€“22 mins drive",
             primaryRouteName = "via Kalayaan Ave & Sen. Gil Puyat Ave",
             latitude         = 14.5634889,
             longitude        = 121.0174936,
@@ -196,7 +196,7 @@ private val hospitals = listOf(
         )
     ),
     Hospital(
-        name     = "Allied Care Experts (ACE) Medical Center — Pateros",
+        name     = "Allied Care Experts (ACE) Medical Center â€” Pateros",
         city     = "Pateros",
         address  = "884 P. Herrera Street, Brgy. Aguho, Pateros",
         contact  = "(02) 8706 9395",
@@ -205,7 +205,7 @@ private val hospitals = listOf(
         mapsUrl  = "https://maps.app.goo.gl/MtaVP7swfeZKRNLx5",
         routeMap = HospitalRouteMap(
             distance         = "2.1 km",
-            estimatedTime    = "7–10 mins drive",
+            estimatedTime    = "7â€“10 mins drive",
             primaryRouteName = "via J.P. Rizal Extension",
             latitude         = 14.5440787,
             longitude        = 121.0652003,
@@ -226,7 +226,7 @@ private val hospitals = listOf(
                 RouteStep("Head east from University Parkway across C-5 Road onto J.P. Rizal Extension", "900 m"),
                 RouteStep("Continue onto M. Almeda Street (East Rembo / Comembo)", "700 m"),
                 RouteStep("Turn onto P. Herrera Street, Pateros", "500 m"),
-                RouteStep("Arrive at ACE Medical Center — Pateros", "Arrival")
+                RouteStep("Arrive at ACE Medical Center â€” Pateros", "Arrival")
             ),
             directionUrl = "https://www.google.com/maps/dir/STI+College+-+Global+City,+STI+Academic+Center,+University+Pkwy,+Taguig,+Metro+Manila/Allied+Care+Experts+(ACE)+Medical+Center+-+Pateros,+884+P.+Herrera,+St,+Pateros,+Metro+Manila/@14.5492874,121.0567957,16z/data=!3m1!4b1!4m13!4m12!1m5!1m1!1s0x3397c8f34dcf2a31:0xb94e4975d83d70f5!2m2!1d121.0560769!2d14.55235!1m5!1m1!1s0x3397c8911d56dea9:0x73d9b095c0210c40!2m2!1d121.0652003!2d14.5440787?entry=ttu"
         )
@@ -241,7 +241,7 @@ private val hospitals = listOf(
         mapsUrl  = "https://maps.app.goo.gl/WXVoojgWi3ZgZgRF8",
         routeMap = HospitalRouteMap(
             distance         = "1.5 km",
-            estimatedTime    = "5–8 mins drive",
+            estimatedTime    = "5â€“8 mins drive",
             primaryRouteName = "via C-5 Service Road",
             latitude         = 14.5465072,
             longitude        = 121.0617567,
@@ -275,7 +275,7 @@ private val hospitals = listOf(
         mapsUrl  = "https://maps.app.goo.gl/vtZteTpuCHY2efeAA",
         routeMap = HospitalRouteMap(
             distance         = "3.2 km",
-            estimatedTime    = "10–15 mins drive",
+            estimatedTime    = "10â€“15 mins drive",
             primaryRouteName = "via C-5 Road Northbound",
             latitude         = 14.5632873,
             longitude        = 121.0660398,
@@ -340,28 +340,11 @@ fun HospitalsScreen() {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // -- Header ------------------------------------------------------------
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = 20.dp, vertical = 20.dp)
-                .fillMaxWidth()
-        ) {
-            Text("Health facilities", fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Tap any hospital card to view the accurate route from STI Global City with landmarks.",
-                fontSize = 12.sp,
-                color    = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-            )
-        }
-
         // -- Search bar --------------------------------------------------------
         OutlinedTextField(
             value         = query,
             onValueChange = { query = it },
-            placeholder   = { Text("Search facilities…", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            placeholder   = { Text("Search facilities...", color = MaterialTheme.colorScheme.onSurfaceVariant) },
             leadingIcon   = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             singleLine    = true,
             shape         = FieldShape,
@@ -487,7 +470,7 @@ private fun HospitalCard(hospital: Hospital, onRoute: () -> Unit, onCall: () -> 
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 hospital.routeMap?.let { rm ->
                     Spacer(Modifier.width(10.dp))
-                    Text("• ${rm.distance}",
+                    Text("â€¢ ${rm.distance}",
                         fontSize   = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color      = MaterialTheme.colorScheme.primary)
@@ -597,7 +580,7 @@ private fun HospitalRouteDetailContent(
                     ) {
                         Text("?? STI Global City", fontSize = 11.sp,
                             fontWeight = FontWeight.Bold, color = primary)
-                        Text("?? ${hospital.name.take(25)}…", fontSize = 11.sp,
+                        Text("?? ${hospital.name.take(25)}ï¿½", fontSize = 11.sp,
                             fontWeight = FontWeight.Bold, color = onSurface)
                     }
                 }

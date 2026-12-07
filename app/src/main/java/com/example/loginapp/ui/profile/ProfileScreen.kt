@@ -36,10 +36,23 @@ fun ProfileScreen(
     val session = remember { SessionManager(context) }
     val scope   = rememberCoroutineScope()
     
-    // Load from session
+    // Load from session and Firestore
     var fullName   by remember { mutableStateOf(session.getFullName()) }
     var studentNo  by remember { mutableStateOf(session.getStudentNumber()) }
     var bloodType  by remember { mutableStateOf(session.getBloodType().ifBlank { "Unknown" }) }
+    
+    // Load from Firestore on init
+    LaunchedEffect(Unit) {
+        val uid = session.getUserId()
+        if (!uid.isNullOrBlank()) {
+            FirebaseFirestore.getInstance().collection("users").document(uid).get()
+                .addOnSuccessListener { snap ->
+                    fullName = snap.getString("fullName") ?: snap.getString("full_name") ?: session.getFullName()
+                    studentNo = snap.getString("student_number") ?: snap.getString("studentNumber") ?: session.getStudentNumber()
+                    bloodType = snap.getString("bloodType") ?: snap.getString("blood_type") ?: session.getBloodType()
+                }
+        }
+    }
     
     // Multi-chip allergies & conditions
     val selectedAllergies = remember { mutableStateListOf<String>().apply { 
@@ -81,14 +94,25 @@ fun ProfileScreen(
             conditions = selectedConditions.joinToString(", ")
         )
         
-        // Mirror to Firestore
+        // Also update student number in session
         val uid = session.getUserId()
         if (!uid.isNullOrBlank()) {
+            session.saveSession(
+                token = uid,
+                email = session.getEmail() ?: "",
+                userId = uid,
+                studentNumber = studentNo.trim(),
+                campus = session.getCampus()
+            )
+            
+            // Mirror to Firestore with BOTH field names for compatibility
             FirebaseFirestore.getInstance().collection("users").document(uid)
                 .set(mapOf(
-                    "fullName" to fullName,
+                    "fullName" to fullName.trim(),
                     "fullNameLower" to fullName.trim().lowercase(),
-                    "studentNumber" to studentNo,
+                    "full_name" to fullName.trim(),
+                    "student_number" to studentNo.trim(),
+                    "studentNumber" to studentNo.trim(),
                     "studentNumberNormalized" to studentNo.trim().uppercase().replace(Regex("[\\s-]"), "")
                 ), SetOptions.merge())
         }

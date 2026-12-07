@@ -34,6 +34,7 @@ import com.example.loginapp.ui.signup.AcademicLevelScreen
 import com.example.loginapp.ui.signup.ContactInfoScreen
 import com.example.loginapp.ui.signup.MedicalProfileScreen
 import com.example.loginapp.ui.signup.SignUpBasicInfoScreen
+import com.example.loginapp.ui.theme.AppLanguage
 
 object Routes {
     const val LOGIN              = "login"
@@ -64,6 +65,9 @@ object Routes {
 
     // Emergency Chat
     const val EMERGENCY_CHAT = "emergency_chat"
+    
+    // Warning Signs
+    const val WARNING_SIGNS = "warning_signs"
 
     fun dashboardFor(role: String): String = when (role) {
         "admin"       -> ADMIN_DASHBOARD
@@ -329,6 +333,16 @@ fun AppNavigation(
         composable(Routes.EMERGENCY_CHAT) {
             com.example.loginapp.ui.chat.EmergencyChatScreen(
                 session       = session,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        // ── Warning Signs Screen ──────────────────────────────────────────────
+        composable(Routes.WARNING_SIGNS) {
+            com.example.loginapp.ui.warningsigns.WarningSignsScreen(
+                lang = appPrefs.language.collectAsState().value.let { 
+                    if (it == "fil") AppLanguage.TAGALOG else AppLanguage.ENGLISH 
+                },
                 onNavigateBack = { navController.popBackStack() }
             )
         }

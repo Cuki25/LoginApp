@@ -38,21 +38,6 @@ fun LookupScreen() {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Header
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = 20.dp, vertical = 20.dp)
-                .fillMaxWidth()
-        ) {
-            Text(
-                "Emergency look-up",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary
-            )
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -112,7 +97,7 @@ fun LookupScreen() {
                 onValueChange = { query = it },
                 placeholder   = {
                     Text(
-                        if (searchMode == 0) "Enter Student ID…" else "Enter full name…",
+                        if (searchMode == 0) "Enter Student ID..." else "Enter full name...",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
@@ -290,7 +275,7 @@ private fun StudentResultCard(student: StudentResult) {
             InfoRow("Conditions",  student.conditions)
             InfoRow(
                 "Emergency contact",
-                "${student.contactName} — ${student.contactPhone}"
+                "${student.contactName} â€” ${student.contactPhone}"
             )
         }
     }
@@ -338,19 +323,21 @@ private fun searchFirestoreUsers(
     
     for (doc in snapshot.documents) {
         val match = if (byId) {
-            val studentNum = doc.getString("studentNumber") ?: ""
+            // Check both student_number and studentNumber fields
+            val studentNum = doc.getString("student_number") ?: doc.getString("studentNumber") ?: ""
             val studentNumNorm = doc.getString("studentNumberNormalized") ?: ""
             studentNum.contains(query, ignoreCase = true) ||
-            studentNumNorm.contains(normalizedQuery, ignoreCase = true)
+            studentNumNorm.contains(normalizedQuery, ignoreCase = true) ||
+            studentNum.replace(Regex("[\\s-]"), "").uppercase().contains(normalizedQuery)
         } else {
-            val fullName = doc.getString("fullName") ?: ""
+            val fullName = doc.getString("fullName") ?: doc.getString("full_name") ?: ""
             val fullNameLower = doc.getString("fullNameLower") ?: ""
             fullName.contains(query, ignoreCase = true) ||
             fullNameLower.contains(query.trim().lowercase())
         }
         
         if (match) {
-            val fullName = doc.getString("fullName") ?: "Unknown"
+            val fullName = doc.getString("fullName") ?: doc.getString("full_name") ?: "Unknown"
             val initials = fullName.split(" ")
                 .mapNotNull { it.firstOrNull()?.uppercase() }
                 .take(2)
@@ -360,11 +347,11 @@ private fun searchFirestoreUsers(
             return StudentResult(
                 name         = fullName,
                 initials     = initials,
-                studentId    = doc.getString("studentNumber") ?: "N/A",
+                studentId    = doc.getString("student_number") ?: doc.getString("studentNumber") ?: "N/A",
                 campus       = doc.getString("campus") ?: "Unknown Campus",
-                bloodType    = doc.getString("bloodType") ?: "Not specified",
+                bloodType    = doc.getString("bloodType") ?: doc.getString("blood_type") ?: "Not specified",
                 allergies    = doc.getString("allergies") ?: "None known",
-                conditions   = doc.getString("medicalConditions") ?: "None known",
+                conditions   = doc.getString("medicalConditions") ?: doc.getString("conditions") ?: "None known",
                 contactName  = doc.getString("emergencyContactName") ?: "Not provided",
                 contactPhone = doc.getString("emergencyContactPhone") ?: "Not provided"
             )

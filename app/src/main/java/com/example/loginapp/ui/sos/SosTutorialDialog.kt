@@ -1,6 +1,7 @@
 package com.example.loginapp.ui.sos
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -176,15 +177,27 @@ private fun SlidePage(
     bloodType:         String, onBloodTypeChange: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val resName = "sos_slide_${page + 1}"
-    val resId   = context.resources.getIdentifier(resName, "drawable", context.packageName)
-
     val (title, body) = when (page) {
         0 -> SosS.slide1Title(lang) to SosS.slide1Body(lang)
         1 -> SosS.slide2Title(lang) to SosS.slide2Body(lang)
         2 -> SosS.slide3Title(lang) to SosS.slide3Body(lang)
         else -> SosS.slide4Title(lang) to SosS.slide4Body(lang)
     }
+    
+    // Vector icon fallback for each slide
+    val slideIcon = when (page) {
+        0 -> Icons.Filled.Shield
+        1 -> Icons.Filled.Timer
+        2 -> Icons.Filled.VolumeUp
+        else -> Icons.Filled.MedicalInformation
+    }
+    
+    // Look up drawable image for this slide
+    val drawableResId = context.resources.getIdentifier(
+        "sos_slide_${page + 1}", 
+        "drawable", 
+        context.packageName
+    )
 
     Column(
         modifier            = Modifier
@@ -193,32 +206,29 @@ private fun SlidePage(
             .padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // ── Illustration card ─────────────────────────────────────────────────
+        // ── Illustration card with image or vector icon fallback ─────────────
         Box(
             modifier         = Modifier
                 .fillMaxWidth()
                 .height(200.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(SosRed.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center
         ) {
-            if (resId != 0) {
-                androidx.compose.foundation.Image(
-                    painter            = painterResource(id = resId),
+            if (drawableResId != 0) {
+                Image(
+                    painter = painterResource(id = drawableResId),
                     contentDescription = "SOS tutorial slide ${page + 1}",
-                    contentScale       = ContentScale.Fit,
-                    modifier           = Modifier.fillMaxSize()
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.AddPhotoAlternate, null,
-                        tint     = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.size(36.dp))
-                    Spacer(Modifier.height(6.dp))
-                    Text("Add image: $resName.png", fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        textAlign = TextAlign.Center)
-                }
+                Icon(
+                    imageVector = slideIcon,
+                    contentDescription = "SOS tutorial slide ${page + 1}",
+                    tint = SosRed.copy(alpha = 0.7f),
+                    modifier = Modifier.size(100.dp)
+                )
             }
         }
 

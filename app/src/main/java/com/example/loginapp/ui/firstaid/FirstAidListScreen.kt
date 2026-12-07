@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,7 +37,11 @@ private fun severityColor(severity: String): Color = when (severity) {
 }
 
 @Composable
-fun FirstAidListScreen(lang: AppLanguage, onModuleClick: (String) -> Unit) {
+fun FirstAidListScreen(
+    lang: AppLanguage, 
+    onModuleClick: (String) -> Unit,
+    onWarningSignsClick: () -> Unit = {}
+) {
     var query          by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
 
@@ -55,28 +60,16 @@ fun FirstAidListScreen(lang: AppLanguage, onModuleClick: (String) -> Unit) {
         }
     }
 
-    val searchPlaceholder = if (lang == AppLanguage.TAGALOG) "Maghanap ng gabay…" else "Search guides…"
-    val headerTitle = if (lang == AppLanguage.TAGALOG) "Gabay sa first aid" else "First-aid guide"
+    val searchPlaceholder = if (lang == AppLanguage.TAGALOG) "Maghanap ng gabay..." else "Search guides..."
     val noResultsText = if (lang == AppLanguage.TAGALOG) "Walang gabay na tumutugma sa iyong paghahanap." else "No guides match your search."
-    val stepsText = if (lang == AppLanguage.TAGALOG) "hakbang · basahin nang malakas" else "steps · read aloud"
+    val stepsText = if (lang == AppLanguage.TAGALOG) "hakbang â€” basahin nang malakas" else "steps â€” read aloud"
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // -- Header ------------------------------------------------------------
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = 20.dp, vertical = 20.dp)
-                .fillMaxWidth()
-        ) {
-            Text(headerTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary)
-        }
-
-        // -- Search ------------------------------------------------------------
+        // -- Search (moved up to replace removed header) -----------------------
         OutlinedTextField(
             value         = query,
             onValueChange = { query = it },
@@ -114,6 +107,26 @@ fun FirstAidListScreen(lang: AppLanguage, onModuleClick: (String) -> Unit) {
                     )
                 )
             }
+        }
+
+        // -- Check for Warning Signs button ------------------------------------
+        Button(
+            onClick  = onWarningSignsClick,
+            shape    = FieldShape,
+            colors   = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp)
+                .height(52.dp)
+        ) {
+            Icon(Icons.Filled.MonitorHeart, null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (lang == AppLanguage.TAGALOG) "Suriin ang mga Palatandaan ng Panganib" else "Check for Warning Signs",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         if (results.isEmpty()) {

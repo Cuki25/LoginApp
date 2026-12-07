@@ -23,30 +23,30 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "bleeding",
         titleEn  = "Severe Bleeding",
         titleTl  = "Matinding Pagdurugo",
-        icon     = "??",
+        icon     = "ü©∏",
         severityEn = "Critical",
         severityTl = "Kritikal",
         symptomsEn = listOf("bleeding", "blood", "cut", "wound"),
         symptomsTl = listOf("pagdurugo", "dugo", "sugat", "hiwa"),
         doStepsEn  = listOf(
             "Apply firm, direct pressure with a clean cloth or bandage.",
-            "Keep pressure constant ó do not lift to check for 5ñ10 minutes.",
+            "Keep pressure constant ÔøΩ do not lift to check for 5ÔøΩ10 minutes.",
             "Elevate the injured area above heart level if possible.",
             "Call 911 if bleeding does not slow after 10 minutes."
         ),
         doStepsTl = listOf(
             "Mag-apply ng matatag at direktang presyon gamit ang malinis na tela o benda.",
-            "Panatilihing tuloy-tuloy ang presyon ó huwag buhatin upang suriin sa loob ng 5ñ10 minuto.",
+            "Panatilihing tuloy-tuloy ang presyon ÔøΩ huwag buhatin upang suriin sa loob ng 5ÔøΩ10 minuto.",
             "Itaas ang nasaktan na bahagi sa itaas ng antas ng puso kung posible.",
             "Tumawag sa 911 kung hindi humina ang pagdurugo pagkatapos ng 10 minuto."
         ),
         avoidStepsEn = listOf(
-            "Do not remove an embedded object ó stabilise it in place.",
+            "Do not remove an embedded object ÔøΩ stabilise it in place.",
             "Do not apply a tourniquet unless you are trained to do so.",
             "Do not use dirty materials directly on the wound."
         ),
         avoidStepsTl = listOf(
-            "Huwag alisin ang nakabaon na bagay ó panatilihin ito sa lugar.",
+            "Huwag alisin ang nakabaon na bagay ÔøΩ panatilihin ito sa lugar.",
             "Huwag mag-lagay ng tourniquet maliban kung ikaw ay sinanay.",
             "Huwag gumamit ng maruming materyales direkta sa sugat."
         )
@@ -55,7 +55,7 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "choking",
         titleEn  = "Choking",
         titleTl  = "Nabulunan",
-        icon     = "?????",
+        icon     = "üòÆ‚Äçüí®",
         severityEn = "Critical",
         severityTl = "Kritikal",
         symptomsEn = listOf("choking", "can't breathe", "airway"),
@@ -85,19 +85,19 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "burns",
         titleEn  = "Minor Burns",
         titleTl  = "Mababang Paso",
-        icon     = "??",
+        icon     = "üî•",
         severityEn = "Moderate",
         severityTl = "Katamtaman",
         symptomsEn = listOf("burn", "fire", "heat", "scald"),
         symptomsTl = listOf("paso", "apoy", "init", "nasunog"),
         doStepsEn  = listOf(
-            "Cool the burn under cool (not cold) running water for 10ñ20 minutes.",
+            "Cool the burn under cool (not cold) running water for 10ÔøΩ20 minutes.",
             "Remove jewellery near the burn.",
             "Cover loosely with a sterile dressing or clean plastic wrap.",
             "Seek medical care for burns larger than your palm or on the face, hands, or genitals."
         ),
         doStepsTl = listOf(
-            "Palamigan ang paso sa ilalim ng malamig (hindi malamig na sobra) na umaagos na tubig sa loob ng 10ñ20 minuto.",
+            "Palamigan ang paso sa ilalim ng malamig (hindi malamig na sobra) na umaagos na tubig sa loob ng 10ÔøΩ20 minuto.",
             "Alisin ang alahas malapit sa paso.",
             "Takpan nang maluwag gamit ang steril na benda o malinis na plastic wrap.",
             "Humingi ng medikal na pag-aalaga para sa mga paso na mas malaki sa iyong palad o nasa mukha, kamay, o ari."
@@ -117,7 +117,7 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "fracture",
         titleEn  = "Fracture / Broken Bone",
         titleTl  = "Bali / Nabasag na Buto",
-        icon     = "??",
+        icon     = "ü¶¥",
         severityEn = "Urgent",
         severityTl = "Agarang",
         symptomsEn = listOf("fracture", "broken bone", "bone", "deformity"),
@@ -147,7 +147,7 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "fainting",
         titleEn  = "Fainting",
         titleTl  = "Pagkahimatay",
-        icon     = "??",
+        icon     = "üòµ",
         severityEn = "Urgent",
         severityTl = "Agarang",
         symptomsEn = listOf("faint", "unconscious", "passed out", "dizzy collapsed"),
@@ -177,7 +177,7 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "seizure",
         titleEn  = "Seizures",
         titleTl  = "Atake",
-        icon     = "?",
+        icon     = "‚ö°",
         severityEn = "Critical",
         severityTl = "Kritikal",
         symptomsEn = listOf("seizure", "convulsion", "fit", "shaking"),
@@ -185,13 +185,13 @@ val firstAidModules: List<FirstAidModule> = listOf(
         doStepsEn  = listOf(
             "Clear hard or sharp objects away from the area.",
             "Cushion their head with something soft.",
-            "Time the seizure ó call 911 if it lasts more than 5 minutes.",
+            "Time the seizure ÔøΩ call 911 if it lasts more than 5 minutes.",
             "After the seizure, place in recovery position (on their side)."
         ),
         doStepsTl = listOf(
             "Alisin ang matigas o matalas na bagay mula sa lugar.",
             "Pundohin ang kanilang ulo gamit ang malambot na bagay.",
-            "I-time ang atake ó tumawag sa 911 kung tumagal nang higit sa 5 minuto.",
+            "I-time ang atake ÔøΩ tumawag sa 911 kung tumagal nang higit sa 5 minuto.",
             "Pagkatapos ng atake, ilagay sa recovery position (sa kanilang tagiliran)."
         ),
         avoidStepsEn = listOf(
@@ -207,7 +207,7 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "allergic",
         titleEn  = "Severe Allergic Reaction",
         titleTl  = "Matinding Reaksiyong Alerdyi",
-        icon     = "??",
+        icon     = "‚ö†Ô∏è",
         severityEn = "Critical",
         severityTl = "Kritikal",
         symptomsEn = listOf("allergy", "anaphylaxis", "rash", "hives", "swelling throat"),
@@ -237,7 +237,7 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "heatstroke",
         titleEn  = "Heatstroke",
         titleTl  = "Stroke sa Init",
-        icon     = "??",
+        icon     = "üå°Ô∏è",
         severityEn = "Critical",
         severityTl = "Kritikal",
         symptomsEn = listOf("heat stroke", "overheating", "hot dry skin", "heat"),
@@ -246,13 +246,13 @@ val firstAidModules: List<FirstAidModule> = listOf(
             "Move the person to a cool, shaded area immediately.",
             "Remove excess clothing and apply cool wet cloths to skin.",
             "Fan the person or use an air conditioner.",
-            "Call 911 ó heat stroke is life-threatening."
+            "Call 911 ÔøΩ heat stroke is life-threatening."
         ),
         doStepsTl = listOf(
             "Ilipat agad ang tao sa malamig at nililiman na lugar.",
             "Alisin ang sobrang damit at mag-apply ng malamig na basang tela sa balat.",
             "Paypayan ang tao o gumamit ng air conditioner.",
-            "Tumawag sa 911 ó ang stroke sa init ay nakamamatay."
+            "Tumawag sa 911 ÔøΩ ang stroke sa init ay nakamamatay."
         ),
         avoidStepsEn = listOf(
             "Do not give fluids if the person is unconscious or vomiting.",
@@ -267,7 +267,7 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "nosebleed",
         titleEn  = "Nosebleed",
         titleTl  = "Pagdugo ng Ilong",
-        icon     = "??",
+        icon     = "ü§ß",
         severityEn = "Moderate",
         severityTl = "Katamtaman",
         symptomsEn = listOf("nosebleed", "bloody nose", "nose bleeding"),
@@ -285,11 +285,11 @@ val firstAidModules: List<FirstAidModule> = listOf(
             "Kung patuloy ang pagdugo pagkatapos ng 20 minuto, humingi ng medikal na atensyon."
         ),
         avoidStepsEn = listOf(
-            "Do not tilt the head back ó this causes blood to flow down the throat.",
+            "Do not tilt the head back ÔøΩ this causes blood to flow down the throat.",
             "Do not pack the nose with tissue or cotton unless instructed by medical personnel."
         ),
         avoidStepsTl = listOf(
-            "Huwag itungo ang ulo palikod ó ito ay nagiging sanhi ng daloy ng dugo sa lalamunan.",
+            "Huwag itungo ang ulo palikod ÔøΩ ito ay nagiging sanhi ng daloy ng dugo sa lalamunan.",
             "Huwag punuin ang ilong ng tissue o bulak maliban kung iniutos ng medikal na tauhan."
         )
     ),
@@ -297,29 +297,29 @@ val firstAidModules: List<FirstAidModule> = listOf(
         id       = "diabetic",
         titleEn  = "Low Blood Sugar (Hypoglycemia)",
         titleTl  = "Mababang Asukal sa Dugo (Hypoglycemia)",
-        icon     = "??",
+        icon     = "üç¨",
         severityEn = "Urgent",
         severityTl = "Agarang",
         symptomsEn = listOf("diabetic", "low blood sugar", "shaking", "confusion", "diabetes"),
         symptomsTl = listOf("diyabetik", "mababang asukal sa dugo", "nanginginig", "nalilito", "diyabetes"),
         doStepsEn  = listOf(
-            "Give 15ñ20 grams of fast-acting carbohydrates (glucose tablets, fruit juice, or candy).",
+            "Give 15ÔøΩ20 grams of fast-acting carbohydrates (glucose tablets, fruit juice, or candy).",
             "Have the person sit or lie down.",
             "Recheck blood sugar after 15 minutes.",
             "Call 911 if the person loses consciousness or cannot swallow."
         ),
         doStepsTl = listOf(
-            "Magbigay ng 15ñ20 gramo ng mabilis na carbohydrates (glucose tablets, katas ng prutas, o kendi).",
+            "Magbigay ng 15ÔøΩ20 gramo ng mabilis na carbohydrates (glucose tablets, katas ng prutas, o kendi).",
             "Paupuin o ihiga ang tao.",
             "Suriin muli ang asukal sa dugo pagkatapos ng 15 minuto.",
             "Tumawag sa 911 kung mawalan ng malay ang tao o hindi makalunok."
         ),
         avoidStepsEn = listOf(
-            "Do not give insulin ó this will lower blood sugar further.",
+            "Do not give insulin ÔøΩ this will lower blood sugar further.",
             "Do not give food or drink if the person is unconscious."
         ),
         avoidStepsTl = listOf(
-            "Huwag magbigay ng insulin ó ito ay magpapababa pa ng asukal sa dugo.",
+            "Huwag magbigay ng insulin ÔøΩ ito ay magpapababa pa ng asukal sa dugo.",
             "Huwag magbigay ng pagkain o inumin kung walang malay ang tao."
         )
     )

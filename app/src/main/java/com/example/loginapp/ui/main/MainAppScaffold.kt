@@ -1,4 +1,4 @@
-package com.example.loginapp.ui.main
+﻿package com.example.loginapp.ui.main
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -45,11 +45,11 @@ import com.example.loginapp.ui.speeddial.SpeedDialScreen
 import com.example.loginapp.ui.symptoms.CheckSymptomsScreen
 import com.example.loginapp.ui.theme.*
 
-// ── Exact highlight color ─────────────────────────────────────────────────────
+// â”€â”€ Exact highlight color â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 private val NavHighlight = Color(0xFF7FD295)
 
-// ── Tab definition ────────────────────────────────────────────────────────────
+// â”€â”€ Tab definition â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 private data class NavTab(
     val route:        String,
@@ -74,16 +74,17 @@ private fun screenTitle(route: String?, lang: AppLanguage): String = when (route
     "firstaid"  -> if (lang == AppLanguage.TAGALOG) "Gabay sa Unang Lunas" else "First-Aid Guides"
     "hospitals" -> if (lang == AppLanguage.TAGALOG) "Mga Ospital" else "Hospitals"
     "dial"      -> if (lang == AppLanguage.TAGALOG) "Mabilis Tumawag" else "Speed-Dial"
-    "lookup"    -> if (lang == AppLanguage.TAGALOG) "Hanapin" else "Look-up"
+    "lookup"    -> if (lang == AppLanguage.TAGALOG) "Emergency Look-up" else "Emergency Look-up"
     "profile"   -> if (lang == AppLanguage.TAGALOG) "Profil" else "Profile"
     else        -> "MedKit"
 }
 
 private const val ROUTE_SYMPTOMS = "symptoms"
 private const val ROUTE_MODULE   = "module/{moduleId}"
+private const val ROUTE_WARNING_SIGNS = "warning_signs"
 private fun moduleRoute(id: String) = "module/$id"
 
-// ── Main scaffold ─────────────────────────────────────────────────────────────
+// â”€â”€ Main scaffold â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 fun MainAppScaffold(
@@ -146,7 +147,7 @@ fun MainAppScaffold(
                     }
                 }
             ) { innerPadding ->
-                // ── TASK 4: 0ms switching — NavHost with NO AnimatedContent ──
+                // â”€â”€ TASK 4: 0ms switching â€” NavHost with NO AnimatedContent â”€â”€
                 NavHost(
                     navController    = navController,
                     startDestination = "home",
@@ -176,7 +177,11 @@ fun MainAppScaffold(
                         )
                     }
                     composable("firstaid") {
-                        FirstAidListScreen(lang = lang, onModuleClick = { id -> navController.navigate(moduleRoute(id)) })
+                        FirstAidListScreen(
+                            lang = lang, 
+                            onModuleClick = { id -> navController.navigate(moduleRoute(id)) },
+                            onWarningSignsClick = { navController.navigate("warning_signs") }
+                        )
                     }
                     composable("hospitals") { HospitalsScreen() }
                     composable("dial")      { SpeedDialScreen() }
@@ -207,10 +212,16 @@ fun MainAppScaffold(
                             onHospitals = { navController.navigate("hospitals") }
                         )
                     }
+                    composable(ROUTE_WARNING_SIGNS) {
+                        com.example.loginapp.ui.warningsigns.WarningSignsScreen(
+                            lang = lang,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
+                    }
                 }
             }
 
-            // ── Drawer scrim ──────────────────────────────────────────────────
+            // â”€â”€ Drawer scrim â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             AnimatedVisibility(
                 visible  = drawerOpen,
                 enter    = fadeIn(tween(200)),
@@ -227,7 +238,7 @@ fun MainAppScaffold(
                 )
             }
 
-            // ── Right-side slide-over drawer ──────────────────────────────────
+            // â”€â”€ Right-side slide-over drawer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             AnimatedVisibility(
                 visible  = drawerOpen,
                 enter    = slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it },
@@ -245,7 +256,7 @@ fun MainAppScaffold(
     }
 }
 
-// ── Uniform slim top bar (52dp, surface color, 1dp bottom border) ─────────────
+// â”€â”€ Uniform slim top bar (52dp, surface color, 1dp bottom border) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun UniformTopBar(title: String, onMenuClick: () -> Unit) {
@@ -286,7 +297,7 @@ private fun UniformTopBar(title: String, onMenuClick: () -> Unit) {
     }
 }
 
-// ── Bottom nav bar with #7FD295 highlight + radial glow ──────────────────────
+// â”€â”€ Bottom nav bar with #7FD295 highlight + radial glow â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun MedKitBottomBar(
@@ -311,7 +322,7 @@ private fun MedKitBottomBar(
             ) {
                 val tabWidth = maxWidth / tabs.size
 
-                // Sliding pill — position derived from animated float
+                // Sliding pill â€” position derived from animated float
                 Box(
                     modifier = Modifier
                         .width(tabWidth)
@@ -332,6 +343,11 @@ private fun MedKitBottomBar(
                     tabs.forEachIndexed { idx, tab ->
                         val selected = idx == selectedIndex
                         val label    = if (lang == AppLanguage.TAGALOG) tab.labelTl else tab.labelEn
+                        
+                        // Light mode: dark green icons; Dark mode: keep light green highlight
+                        val isDarkMode = androidx.compose.foundation.isSystemInDarkTheme()
+                        val selectedIconColor = if (isDarkMode) NavHighlight else Color(0xFF1D7D4F)
+                        val unselectedIconColor = Color(0xFF1D7D4F).copy(alpha = 0.65f)
 
                         Box(
                             contentAlignment = Alignment.Center,
@@ -347,12 +363,11 @@ private fun MedKitBottomBar(
                                 Icon(
                                     imageVector        = if (selected) tab.filledIcon else tab.outlinedIcon,
                                     contentDescription = label,
-                                    tint               = if (selected) NavHighlight
-                                                         else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint               = if (selected) selectedIconColor else unselectedIconColor,
                                     modifier           = Modifier
                                         .size(22.dp)
                                         .then(
-                                            if (selected) Modifier.drawBehind {
+                                            if (selected && isDarkMode) Modifier.drawBehind {
                                                 drawCircle(
                                                     brush  = Brush.radialGradient(
                                                         colors = listOf(
@@ -372,7 +387,7 @@ private fun MedKitBottomBar(
                                     label,
                                     fontSize   = 9.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color      = if (selected) NavHighlight
+                                    color      = if (selected) selectedIconColor
                                                  else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -384,7 +399,7 @@ private fun MedKitBottomBar(
     }
 }
 
-// ── Right-side drawer ─────────────────────────────────────────────────────────
+// â”€â”€ Right-side drawer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun SlideOverDrawer(
@@ -452,9 +467,9 @@ private fun SlideOverDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(selected = language == "en",  onClick = { appPrefs.setLanguage("en") },
-                    label = { Text("🇺🇸  English") })
+                    label = { Text("English") })
                 FilterChip(selected = language == "fil", onClick = { appPrefs.setLanguage("fil") },
-                    label = { Text("🇵🇭  Filipino") })
+                    label = { Text("Filipino") })
             }
 
             Spacer(Modifier.height(8.dp))
@@ -486,7 +501,7 @@ private fun SlideOverDrawer(
     }
 }
 
-// ── Settings sheet ────────────────────────────────────────────────────────────
+// â”€â”€ Settings sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -573,7 +588,7 @@ private fun SettingsSheet(appPrefs: AppPreferences, lang: AppLanguage, onDismiss
     }
 }
 
-// ── About dialog ──────────────────────────────────────────────────────────────
+// â”€â”€ About dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun AboutDialog(lang: AppLanguage, onDismiss: () -> Unit) {
@@ -598,7 +613,7 @@ private fun AboutDialog(lang: AppLanguage, onDismiss: () -> Unit) {
     )
 }
 
-// ── Shared drawer row composables ─────────────────────────────────────────────
+// â”€â”€ Shared drawer row composables â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @Composable
 private fun DrawerSectionLabel(text: String) {
