@@ -19,9 +19,10 @@
   - Includes a one-tap **Floor Selector** (`Basement` through `8th Floor`) beside the message input and a bystander reporting toggle.
 - **Illustrated First-Aid Guides & Voice Playback:**
   - Bilingual (**English & Tagalog**) step-by-step first-aid guides with custom step illustrations (including a 2-frame alternating animation loop for alternating CPR/choking steps) and `TextToSpeech` audio playback.
-- **Emergency Student Look-Up & Hospital Directory:**
-  - Search registered students by student number or name to retrieve critical medical and emergency contact records.
-  - Turn-by-turn road and landmark directions anchored at **STI College – Global City** for 6 nearby hospitals (*St. Luke's Medical Center – Global City*, *Medical Center of Taguig City*, *Makati Life Medical Center*, *ACE Medical Center – Pateros*, *Ospital ng Makati*, and *Rizal Medical Center*) with direct Google Maps launch.
+- **Interactive Hospital Route Maps & Directory:**
+  - Embedded pinch-zoomable **OpenStreetMap (`osmdroid`)** route maps anchored at **STI College – Global City** with custom road polylines, start/destination pins, and a one-tap **Re-center** control for 6 nearby hospitals (*St. Luke's Medical Center – Global City*, *Medical Center of Taguig City*, *Makati Life Medical Center*, *ACE Medical Center – Pateros*, *Ospital ng Makati*, and *Rizal Medical Center*), paired with turn-by-turn landmark directions and direct Google Maps launch.
+- **Emergency Student Look-Up:**
+  - Search registered students by student number or name across devices to retrieve critical medical and emergency contact records.
 
 ### Role-Based Station & Admin Dashboards
 - **Hardcoded Privileged Role Routing:**
@@ -40,6 +41,7 @@
 ## Tech Stack
 
 - **Language & UI:** Kotlin, Jetpack Compose (Material 3), Adaptive `WindowInsets` & Responsive Layouts
+- **Maps & Routing:** OpenStreetMap (`osmdroid-android`), Google Maps Intent Handoff
 - **Backend & Database:** Firebase Authentication, Cloud Firestore (real-time `addSnapshotListener` sync + AES-256-GCM field encryption)
 - **Email Verification:** EmailJS REST API (Sign-Up OTP and Unrecognized Device Security Alerts)
 - **Audio, Notifications & Services:** Android `AudioManager` (`STREAM_ALARM`), `ForegroundService`, `NotificationCompat`, `SmsManager`, `TextToSpeech` (`en-US` & `fil-PH`)

@@ -3,6 +3,8 @@
 
     <!-- Required for all API calls to the Ktor backend -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- OpenStreetMap network state -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- SOS siren vibration -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- SMS alert to emergency contact -->

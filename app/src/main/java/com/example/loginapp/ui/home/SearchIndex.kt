@@ -5,7 +5,7 @@ import com.example.loginapp.ui.firstaid.title
 import com.example.loginapp.ui.firstaid.severity
 import com.example.loginapp.ui.firstaid.doSteps
 import com.example.loginapp.ui.firstaid.symptoms
-import com.example.loginapp.ui.hospitals.Hospital
+import com.example.loginapp.ui.hospitals.HospitalInfo
 
 /** A single searchable result. */
 data class SearchResult(
@@ -32,7 +32,7 @@ private val aliases = mapOf(
 )
 
 /** Canonical hospital data exposed for the search index. */
-val indexedHospitals: List<Hospital> get() = com.example.loginapp.ui.hospitals.allHospitals
+val indexedHospitals: List<HospitalInfo> get() = com.example.loginapp.ui.hospitals.allHospitals
 
 /** Builds the full search index on first access. */
 val globalSearchIndex: List<SearchResult> by lazy {
