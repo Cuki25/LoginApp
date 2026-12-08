@@ -394,7 +394,7 @@ fun AdminHomeScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            hospital.distance,
+                            hospital.routeMap?.distance ?: "N/A",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.primary
                         )

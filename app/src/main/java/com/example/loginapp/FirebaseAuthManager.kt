@@ -141,6 +141,9 @@ object FirebaseAuthManager {
                     "medicalConditions"         to conditions.trim(),
                     "emergencyContactName"      to emergencyContactName.trim(),
                     "emergencyContactPhone"     to emergencyContactPhone.trim(),
+                    // Terms & Conditions
+                    "termsAccepted"             to com.example.loginapp.data.SignUpDraft.termsAccepted,
+                    "termsAcceptedAt"           to FieldValue.serverTimestamp(),
                     "created_at"                to FieldValue.serverTimestamp()
                 )
 

@@ -50,6 +50,9 @@ object SignUpDraft {
     var father:        EmergencyContact       = EmergencyContact()
     var extraContacts: List<EmergencyContact> = emptyList()
 
+    // ── Terms & Conditions ────────────────────────────────────────────────────
+    var termsAccepted: Boolean = false
+
     /** Reset everything when the user abandons or completes the flow. */
     fun clear() {
         email             = ""
@@ -79,6 +82,7 @@ object SignUpDraft {
         mother            = EmergencyContact()
         father            = EmergencyContact()
         extraContacts     = emptyList()
+        termsAccepted     = false
     }
 }
 

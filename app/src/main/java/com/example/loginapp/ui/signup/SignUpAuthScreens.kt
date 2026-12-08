@@ -46,17 +46,12 @@ import kotlinx.coroutines.launch
  * Sign-up Step 1: collect email address, validate it, hit /auth/register, then
  * proceed to the mock OTP screen.
  *
- * Also exposes Google and Microsoft OAuth shortcuts that call [onOAuthGoogle] /
- * [onOAuthMicrosoft] — these open a Chrome Custom Tab from [AppNavigation].
- *
  * [onRegistered] is called with (token, email, userId) on a successful
  * /auth/register response so [AppNavigation] can save the session immediately.
  */
 @Composable
 fun SignUpContactScreen(
     onRegistered: (token: String, email: String, userId: String) -> Unit,
-    onOAuthGoogle: () -> Unit,
-    onOAuthMicrosoft: () -> Unit,
     onBackToLogin: () -> Unit
 ) {
     val repo  = remember { AuthRepository() }
@@ -182,46 +177,6 @@ fun SignUpContactScreen(
 
         TextButton(onClick = onBackToLogin, modifier = Modifier.fillMaxWidth()) {
             Text("Already have an account? Log in")
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // ── OAuth shortcuts ────────────────────────────────────────────────
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Divider(Modifier.weight(1f))
-            Text(
-                "  or sign up with  ",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Divider(Modifier.weight(1f))
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedButton(
-            onClick = onOAuthGoogle,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("G", style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Text("Continue with Google")
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        OutlinedButton(
-            onClick = onOAuthMicrosoft,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("M", style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Text("Continue with Microsoft")
         }
 
         Spacer(Modifier.height(24.dp))

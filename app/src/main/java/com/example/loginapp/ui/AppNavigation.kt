@@ -164,9 +164,7 @@ fun AppNavigation(
                         }
                     }
                 },
-                onNavigateToRegister = { navController.navigate(Routes.REGISTER) },
-                onOAuthGoogle    = { openCustomTab(context, "https://medkit-backend.onrender.com/auth/google") },
-                onOAuthMicrosoft = { openCustomTab(context, "https://medkit-backend.onrender.com/auth/microsoft") }
+                onNavigateToRegister = { navController.navigate(Routes.REGISTER) }
             )
         }
 

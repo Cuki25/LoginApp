@@ -29,9 +29,7 @@ import com.example.loginapp.ui.theme.*
 fun LoginScreen(
     viewModel:            AuthViewModel,
     onLoginSuccess:       (AuthSuccessData) -> Unit,
-    onNavigateToRegister: () -> Unit,
-    onOAuthGoogle:        () -> Unit,
-    onOAuthMicrosoft:     () -> Unit
+    onNavigateToRegister: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val lang     = LocalAppLanguage.current
@@ -159,38 +157,6 @@ fun LoginScreen(
             onClick = {
                 email = "demo@taguig.edu.ph"; password = "demo1234"
                 emailError = null; passwordError = null; viewModel.clearError()
-            }
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-            Text("  or continue with  ",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        MedKitOutlineButton(
-            text           = "Continue with Google",
-            onClick        = onOAuthGoogle,
-            leadingContent = {
-                Text("G", fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
-            }
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        MedKitOutlineButton(
-            text           = "Continue with Microsoft",
-            onClick        = onOAuthMicrosoft,
-            leadingContent = {
-                Text("M", fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
             }
         )
 
