@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeviceUnknown
+import androidx.compose.material.icons.filled.PhonelinkLock
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
@@ -112,7 +113,7 @@ fun OtpVerificationScreen(
                     verticalAlignment = Alignment.Top
                 ) {
                     Icon(
-                        Icons.Filled.DeviceUnknown,
+                        Icons.Filled.PhonelinkLock,
                         contentDescription = null,
                         tint     = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp).padding(top = 2.dp)
@@ -297,11 +298,13 @@ private fun OtpInputRow(code: String, onCodeChange: (String) -> Unit) {
             cursorBrush     = SolidColor(Color.Transparent),
             decorationBox   = { _ ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier              = Modifier.fillMaxWidth()
                 ) {
                     repeat(6) { idx ->
-                        OtpCell(char = code.getOrNull(idx), isFocused = idx == code.length)
+                        Box(modifier = Modifier.weight(1f)) {
+                            OtpCell(char = code.getOrNull(idx), isFocused = idx == code.length)
+                        }
                     }
                 }
             }
@@ -319,7 +322,8 @@ private fun OtpCell(char: Char?, isFocused: Boolean) {
     Box(
         contentAlignment = Alignment.Center,
         modifier         = Modifier
-            .size(width = 46.dp, height = 56.dp)
+            .fillMaxWidth()
+            .height(56.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(

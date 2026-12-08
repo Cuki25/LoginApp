@@ -178,8 +178,17 @@ fun AppNavigation(
             val stationType = backStackEntry.arguments?.getString("stationType") ?: "GUARD"
             StationProfilePickerScreen(
                 stationType = stationType,
-                onProfileSelected = { profileId, name, sessionToken ->
-                    session.saveActiveStaffProfile(profileId, name, sessionToken)
+                onProfileSelected = { profileId, name, sessionToken, employeeId, dob, gender, phone, stationType ->
+                    session.saveActiveStaffProfile(
+                        profileId = profileId,
+                        name = name,
+                        sessionToken = sessionToken,
+                        employeeId = employeeId,
+                        dob = dob,
+                        gender = gender,
+                        phone = phone,
+                        stationType = stationType
+                    )
                     val role = stationType.lowercase()
                     navController.navigate(Routes.dashboardFor(role)) {
                         popUpTo(Routes.LOGIN) { inclusive = true }
@@ -311,17 +320,25 @@ fun AppNavigation(
             )
         }
         composable(Routes.GUARD_DASHBOARD) {
-            GuardDashboard(
-                email     = session.getEmail().orEmpty(),
-                staffName = session.getActiveStaffName(),
-                onLogout  = { logout(navController, session, appPrefs) }
+            com.example.loginapp.ui.admin.AdminMainScaffold(
+                session = session,
+                onLogout = { logout(navController, session, appPrefs) },
+                onSwitchProfile = {
+                    navController.navigate(Routes.stationProfilePicker("GUARD")) {
+                        popUpTo(Routes.GUARD_DASHBOARD) { inclusive = true }
+                    }
+                }
             )
         }
         composable(Routes.NURSE_DASHBOARD) {
-            NurseDashboard(
-                email     = session.getEmail().orEmpty(),
-                staffName = session.getActiveStaffName(),
-                onLogout  = { logout(navController, session, appPrefs) }
+            com.example.loginapp.ui.admin.AdminMainScaffold(
+                session = session,
+                onLogout = { logout(navController, session, appPrefs) },
+                onSwitchProfile = {
+                    navController.navigate(Routes.stationProfilePicker("NURSE")) {
+                        popUpTo(Routes.NURSE_DASHBOARD) { inclusive = true }
+                    }
+                }
             )
         }
 

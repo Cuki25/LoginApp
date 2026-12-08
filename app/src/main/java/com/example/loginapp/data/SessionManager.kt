@@ -105,12 +105,31 @@ class SessionManager(context: Context) {
     fun getActiveStaffProfileId(): String = prefs.getString(KEY_ACTIVE_STAFF_PROFILE_ID, null) ?: ""
     fun getActiveStaffName(): String = prefs.getString(KEY_ACTIVE_STAFF_NAME, null) ?: ""
     fun getActiveStaffSessionToken(): String = prefs.getString(KEY_ACTIVE_STAFF_SESSION_TOKEN, null) ?: ""
+    fun getActiveStaffEmployeeId(): String = prefs.getString(KEY_ACTIVE_STAFF_EMPLOYEE_ID, null) ?: ""
+    fun getActiveStaffDOB(): String = prefs.getString(KEY_ACTIVE_STAFF_DOB, null) ?: ""
+    fun getActiveStaffGender(): String = prefs.getString(KEY_ACTIVE_STAFF_GENDER, null) ?: ""
+    fun getActiveStaffPhone(): String = prefs.getString(KEY_ACTIVE_STAFF_PHONE, null) ?: ""
+    fun getActiveStaffStationType(): String = prefs.getString(KEY_ACTIVE_STAFF_STATION_TYPE, null) ?: ""
 
-    fun saveActiveStaffProfile(profileId: String, name: String, sessionToken: String) {
+    fun saveActiveStaffProfile(
+        profileId: String,
+        name: String,
+        sessionToken: String,
+        employeeId: String = "",
+        dob: String = "",
+        gender: String = "",
+        phone: String = "",
+        stationType: String = ""
+    ) {
         prefs.edit()
             .putString(KEY_ACTIVE_STAFF_PROFILE_ID, profileId)
             .putString(KEY_ACTIVE_STAFF_NAME, name)
             .putString(KEY_ACTIVE_STAFF_SESSION_TOKEN, sessionToken)
+            .putString(KEY_ACTIVE_STAFF_EMPLOYEE_ID, employeeId)
+            .putString(KEY_ACTIVE_STAFF_DOB, dob)
+            .putString(KEY_ACTIVE_STAFF_GENDER, gender)
+            .putString(KEY_ACTIVE_STAFF_PHONE, phone)
+            .putString(KEY_ACTIVE_STAFF_STATION_TYPE, stationType)
             .apply()
     }
 
@@ -119,6 +138,11 @@ class SessionManager(context: Context) {
             .remove(KEY_ACTIVE_STAFF_PROFILE_ID)
             .remove(KEY_ACTIVE_STAFF_NAME)
             .remove(KEY_ACTIVE_STAFF_SESSION_TOKEN)
+            .remove(KEY_ACTIVE_STAFF_EMPLOYEE_ID)
+            .remove(KEY_ACTIVE_STAFF_DOB)
+            .remove(KEY_ACTIVE_STAFF_GENDER)
+            .remove(KEY_ACTIVE_STAFF_PHONE)
+            .remove(KEY_ACTIVE_STAFF_STATION_TYPE)
             .apply()
     }
 
@@ -149,5 +173,10 @@ class SessionManager(context: Context) {
         private const val KEY_ACTIVE_STAFF_PROFILE_ID = "active_staff_profile_id"
         private const val KEY_ACTIVE_STAFF_NAME = "active_staff_name"
         private const val KEY_ACTIVE_STAFF_SESSION_TOKEN = "active_staff_session_token"
+        private const val KEY_ACTIVE_STAFF_EMPLOYEE_ID = "active_staff_employee_id"
+        private const val KEY_ACTIVE_STAFF_DOB = "active_staff_dob"
+        private const val KEY_ACTIVE_STAFF_GENDER = "active_staff_gender"
+        private const val KEY_ACTIVE_STAFF_PHONE = "active_staff_phone"
+        private const val KEY_ACTIVE_STAFF_STATION_TYPE = "active_staff_station_type"
     }
 }

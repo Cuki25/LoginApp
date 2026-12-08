@@ -37,4 +37,9 @@ object RoleConfig {
             else -> UserRole.STUDENT
         }
     }
+
+    /**
+     * Alias for resolveRoleForEmail for backward compatibility.
+     */
+    fun getRoleForEmail(email: String): UserRole = resolveRoleForEmail(email)
 }
