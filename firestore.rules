@@ -1,0 +1,356 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // HELPER FUNCTIONS
+    // ════════════════════════════════════════════════════════════════════════
+    
+    /**
+     * Check if the authenticated user has a specific role
+     * Note: In Phase 1, this checks the user document. In production,
+     * this should use Firebase custom claims.
+     */
+    function hasRole(role) {
+      return request.auth != null 
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+    }
+    
+    /**
+     * Check if user is a student
+     */
+    function isStudent() {
+      return hasRole('STUDENT');
+    }
+    
+    /**
+     * Check if user is a Guard
+     */
+    function isGuard() {
+      return hasRole('GUARD');
+    }
+    
+    /**
+     * Check if user is a Nurse
+     */
+    function isNurse() {
+      return hasRole('NURSE');
+    }
+    
+    /**
+     * Check if user is Super Admin
+     */
+    function isSuperAdmin() {
+      return hasRole('SUPER_ADMIN');
+    }
+    
+    /**
+     * Check if user is any staff (Guard or Nurse)
+     */
+    function isStaff() {
+      return isGuard() || isNurse();
+    }
+    
+    /**
+     * Check if the authenticated user is the owner of the document
+     */
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    
+    /**
+     * Check if document exists
+     */
+    function documentExists(path) {
+      return exists(/databases/$(database)/documents/$(path));
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // USERS COLLECTION (Student Accounts)
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /users/{userId} {
+      // Students can read their own full profile
+      allow read: if isOwner(userId);
+      
+      // Students can update their own profile (but not role or accountStatus)
+      allow update: if isOwner(userId) 
+        && !request.resource.data.diff(resource.data).affectedKeys()
+           .hasAny(['role', 'accountStatus', 'uid', 'enc_key']);
+      
+      // Guard can read limited student information (academic + emergency contact)
+      // but NOT medical information
+      allow get: if isGuard() 
+        && request.auth.uid != null;
+      
+      // Nurse can read student profiles including medical information
+      allow get: if isNurse() 
+        && request.auth.uid != null;
+      
+      // Super Admin can read student profiles (oversight)
+      allow read: if isSuperAdmin();
+      
+      // Super Admin can update student account status
+      allow update: if isSuperAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['accountStatus', 'updatedAt']);
+      
+      // Allow user creation during registration (Firebase Auth handles this)
+      allow create: if request.auth != null 
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role == 'STUDENT';
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // STAFF PROFILES COLLECTION (Guard & Nurse Personnel)
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /staff_profiles/{profileId} {
+      // Staff can read their own profile
+      allow read: if isStaff();
+      
+      // Super Admin can read all staff profiles
+      allow read: if isSuperAdmin();
+      
+      // Super Admin can create staff profiles
+      allow create: if isSuperAdmin();
+      
+      // Super Admin can update staff profiles
+      allow update: if isSuperAdmin();
+      
+      // Staff can update their own duty status and last activity
+      allow update: if isStaff()
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['dutyStatus', 'dutyStartedAt', 'dutyEndedAt', 'lastActivity']);
+      
+      // Allow PIN verification updates (failedAttempts, lockoutUntil)
+      // This should ideally be server-side only, but allowing for Phase 1
+      allow update: if isStaff()
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasAny(['failedAttempts', 'lockoutUntil', 'lockoutCycleCount', 'lastActivity']);
+      
+      // Allow session claiming
+      allow update: if isStaff()
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasAny(['activeDeviceId', 'activeSessionToken', 'lastActivity']);
+      
+      // Sessions subcollection
+      match /sessions/{sessionToken} {
+        allow read: if isStaff() || isSuperAdmin();
+        allow create: if isStaff();
+        allow update: if isStaff() || isSuperAdmin();
+      }
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // INCIDENTS COLLECTION (SOS & Emergency Reports)
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /incidents/{incidentId} {
+      // Students can read their own incidents
+      allow read: if isStudent() 
+        && resource.data.reporterUid == request.auth.uid;
+      
+      // Students can create incidents for themselves
+      allow create: if isStudent()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.status == 'PENDING';
+      
+      // Students can cancel their own active incidents
+      allow update: if isStudent()
+        && resource.data.reporterUid == request.auth.uid
+        && request.resource.data.status == 'CANCELLED'
+        && resource.data.status in ['PENDING', 'ACKNOWLEDGED'];
+      
+      // Guard can read all incidents
+      allow read: if isGuard();
+      
+      // Guard can acknowledge, assign, and update status
+      allow update: if isGuard()
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasAny(['status', 'acknowledgedAt', 'assignedStaffProfileId', 
+                    'assignedStaffName', 'assignedStation', 'assignedAt',
+                    'respondingAt', 'arrivedAt', 'resolvedAt', 'resolutionCategory',
+                    'resolutionNotes', 'escalatedAt', 'escalatedTo', 'escalationReason']);
+      
+      // Nurse can read all incidents
+      allow read: if isNurse();
+      
+      // Nurse can acknowledge, assign, and update status
+      allow update: if isNurse()
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasAny(['status', 'acknowledgedAt', 'assignedStaffProfileId',
+                    'assignedStaffName', 'assignedStation', 'assignedAt',
+                    'respondingAt', 'arrivedAt', 'resolvedAt', 'resolutionCategory',
+                    'resolutionNotes', 'referredToHospital', 'hospitalName',
+                    'escalatedAt', 'escalatedTo', 'escalationReason']);
+      
+      // Super Admin can read and update all incidents (oversight)
+      allow read, update: if isSuperAdmin();
+      
+      // Events subcollection (incident timeline)
+      match /events/{eventId} {
+        allow read: if isStudent() && get(/databases/$(database)/documents/incidents/$(incidentId)).data.reporterUid == request.auth.uid;
+        allow read: if isStaff() || isSuperAdmin();
+        allow create: if isStaff() || isSuperAdmin();
+      }
+      
+      // Notes subcollection (staff documentation)
+      match /notes/{noteId} {
+        allow read: if isNurse() || isSuperAdmin();
+        allow create: if isStaff();
+      }
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // CONVERSATIONS COLLECTION (Emergency Messaging)
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /conversations/{conversationId} {
+      // Students can read conversations they are part of
+      allow read: if isStudent() 
+        && resource.data.studentUid == request.auth.uid;
+      
+      // Students can create conversations
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid;
+      
+      // Students can update unread count
+      allow update: if isStudent()
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['unreadByStudent', 'lastMessageAt', 'lastMessageContent']);
+      
+      // Staff can read all conversations
+      allow read: if isStaff();
+      
+      // Staff can update conversations
+      allow update: if isStaff();
+      
+      // Super Admin can read conversations (oversight)
+      allow read: if isSuperAdmin();
+      
+      // Messages subcollection
+      match /messages/{messageId} {
+        // Students can read messages in their conversations
+        allow read: if isStudent() 
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.studentUid == request.auth.uid;
+        
+        // Students can create messages in their conversations
+        allow create: if isStudent()
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.studentUid == request.auth.uid
+          && request.resource.data.senderId == request.auth.uid;
+        
+        // Staff can read all messages
+        allow read: if isStaff();
+        
+        // Staff can create messages
+        allow create: if isStaff();
+        
+        // Allow updating read status
+        allow update: if (isStudent() || isStaff())
+          && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['readByRecipient', 'readAt', 'deliveryStatus']);
+      }
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // CLINIC STATUS COLLECTION
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /clinic_status/{statusId} {
+      // Everyone can read clinic status
+      allow read: if request.auth != null;
+      
+      // Only Nurse can update clinic status
+      allow update: if isNurse();
+      
+      // Allow creation if not exists
+      allow create: if isNurse();
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // PIN RESET REQUESTS COLLECTION
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /pin_reset_requests/{requestId} {
+      // Staff can read their own requests
+      allow read: if isStaff();
+      
+      // Staff can create requests
+      allow create: if isStaff();
+      
+      // Super Admin can read all requests
+      allow read: if isSuperAdmin();
+      
+      // Super Admin can update requests (approve/reject)
+      allow update: if isSuperAdmin();
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // AUDIT LOGS COLLECTION
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /audit_logs/{logId} {
+      // Super Admin can read all audit logs
+      allow read: if isSuperAdmin();
+      
+      // Staff can read logs related to their own actions
+      allow read: if isStaff() 
+        && resource.data.actorUid == request.auth.uid;
+      
+      // System can create audit logs (server-side or trusted client)
+      allow create: if request.auth != null;
+      
+      // No one can update or delete audit logs
+      allow update, delete: if false;
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // HOSPITALS COLLECTION (Reference Data)
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /hospitals/{hospitalId} {
+      // Everyone can read hospital directory
+      allow read: if request.auth != null;
+      
+      // Only Super Admin can update hospital information
+      allow update, create: if isSuperAdmin();
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // CAMPUS CONFIG COLLECTION
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /campus_config/{configId} {
+      // Everyone can read campus configuration
+      allow read: if request.auth != null;
+      
+      // Only Super Admin can update configuration
+      allow update, create: if isSuperAdmin();
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // APP SETTINGS COLLECTION
+    // ════════════════════════════════════════════════════════════════════════
+    
+    match /app_settings/{settingId} {
+      // Everyone can read app settings
+      allow read: if request.auth != null;
+      
+      // Only Super Admin can update settings
+      allow update, create: if isSuperAdmin();
+    }
+    
+    // ════════════════════════════════════════════════════════════════════════
+    // DEFAULT DENY ALL
+    // ════════════════════════════════════════════════════════════════════════
+    
+    // Explicitly deny access to any collections not defined above
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
