@@ -53,24 +53,24 @@ class FirebaseAuthProvider(name: String) : AuthenticationProvider(
         // Extract Bearer token from Authorization header
         val authHeader = call.request.headers["Authorization"]
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            context.challenge("firebase-jwt", AuthenticationFailedCause.NoCredentials) {
-                call.respond(
+            context.challenge("firebase-jwt", AuthenticationFailedCause.NoCredentials) { challenge, challengeCall ->
+                challengeCall.respond(
                     HttpStatusCode.Unauthorized,
                     mapOf("error" to "Missing or invalid Authorization header. Expected: Bearer <firebase_id_token>")
                 )
-                it.complete()
+                challenge.complete()
             }
             return
         }
         
         val idToken = authHeader.removePrefix("Bearer ").trim()
         if (idToken.isEmpty()) {
-            context.challenge("firebase-jwt", AuthenticationFailedCause.InvalidCredentials) {
-                call.respond(
+            context.challenge("firebase-jwt", AuthenticationFailedCause.InvalidCredentials) { challenge, challengeCall ->
+                challengeCall.respond(
                     HttpStatusCode.Unauthorized,
                     mapOf("error" to "Empty Firebase ID token")
                 )
-                it.complete()
+                challenge.complete()
             }
             return
         }
@@ -88,12 +88,12 @@ class FirebaseAuthProvider(name: String) : AuthenticationProvider(
             // Check if the user account is disabled
             val userRecord = FirebaseAdmin.getUserByUid(decodedToken.uid)
             if (userRecord.isDisabled) {
-                context.challenge("firebase-jwt", AuthenticationFailedCause.InvalidCredentials) {
-                    call.respond(
+                context.challenge("firebase-jwt", AuthenticationFailedCause.InvalidCredentials) { challenge, challengeCall ->
+                    challengeCall.respond(
                         HttpStatusCode.Forbidden,
                         mapOf("error" to "User account is disabled")
                     )
-                    it.complete()
+                    challenge.complete()
                 }
                 return
             }
@@ -115,15 +115,15 @@ class FirebaseAuthProvider(name: String) : AuthenticationProvider(
             
         } catch (e: Exception) {
             println("[FirebaseAuth] Token verification failed: ${e.message}")
-            context.challenge("firebase-jwt", AuthenticationFailedCause.InvalidCredentials) {
-                call.respond(
+            context.challenge("firebase-jwt", AuthenticationFailedCause.InvalidCredentials) { challenge, challengeCall ->
+                challengeCall.respond(
                     HttpStatusCode.Unauthorized,
                     mapOf(
                         "error" to "Invalid or expired Firebase ID token",
                         "details" to (e.message ?: "Token verification failed")
                     )
                 )
-                it.complete()
+                challenge.complete()
             }
         }
     }

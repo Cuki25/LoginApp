@@ -64,6 +64,58 @@ class SessionManager(context: Context) {
     fun getDateOfBirth():   String  = prefs.getString(KEY_DATE_OF_BIRTH,  null) ?: ""
 
     fun getBearerHeader(): String? = getToken()?.let { "Bearer $it" }
+    
+    // ══════════════════════════════════════════════════════════════════════════
+    // PHASE 1B: TRUSTED ROLE FROM FIREBASE CUSTOM CLAIMS
+    // ══════════════════════════════════════════════════════════════════════════
+    
+    /**
+     * Save trusted role from Firebase custom claims
+     * 
+     * This should be called after retrieving the role from Firebase ID token.
+     * The role is cryptographically signed and cannot be forged.
+     * 
+     * Valid roles: STUDENT, GUARD, NURSE, SUPER_ADMIN
+     */
+    fun saveTrustedRole(role: String) {
+        prefs.edit().putString(KEY_TRUSTED_ROLE, role).apply()
+    }
+    
+    /**
+     * Get trusted role from Firebase custom claims
+     * 
+     * Returns the role that was verified by Firebase.
+     * Defaults to "STUDENT" if not set.
+     * 
+     * SECURITY: This should be periodically refreshed from Firebase
+     * to handle role changes, suspensions, etc.
+     */
+    fun getTrustedRole(): String = prefs.getString(KEY_TRUSTED_ROLE, null) ?: "STUDENT"
+    
+    /**
+     * Save Firebase ID token for authenticated backend requests
+     * 
+     * This token is used to authenticate requests to the trusted backend.
+     * It contains custom claims and is verified server-side.
+     */
+    fun saveFirebaseIdToken(idToken: String) {
+        prefs.edit().putString(KEY_FIREBASE_ID_TOKEN, idToken).apply()
+    }
+    
+    /**
+     * Get Firebase ID token
+     * 
+     * Returns the most recently saved ID token.
+     * Should be refreshed periodically (tokens expire after 1 hour).
+     */
+    fun getFirebaseIdToken(): String? = prefs.getString(KEY_FIREBASE_ID_TOKEN, null)
+    
+    /**
+     * Get Bearer header with Firebase ID token
+     * 
+     * Use this for authenticated requests to the trusted backend.
+     */
+    fun getFirebaseBearerHeader(): String? = getFirebaseIdToken()?.let { "Bearer $it" }
 
     // ── SOS setup ─────────────────────────────────────────────────────────────
 
@@ -178,5 +230,8 @@ class SessionManager(context: Context) {
         private const val KEY_ACTIVE_STAFF_GENDER = "active_staff_gender"
         private const val KEY_ACTIVE_STAFF_PHONE = "active_staff_phone"
         private const val KEY_ACTIVE_STAFF_STATION_TYPE = "active_staff_station_type"
+        // Phase 1B: Firebase custom claims
+        private const val KEY_TRUSTED_ROLE = "trusted_role"
+        private const val KEY_FIREBASE_ID_TOKEN = "firebase_id_token"
     }
 }

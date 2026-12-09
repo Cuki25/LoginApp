@@ -69,6 +69,9 @@ fun Route.staffAuthRoutes() {
                     val firestore = FirebaseAdmin.getFirestore()
                     val profileRef = firestore.collection("staff_profiles").document(request.profileId)
                     
+                    // Track audit events to log after transaction
+                    var auditEvent: suspend () -> Unit = {}
+                    
                     // Use transaction to prevent race conditions
                     val result = firestore.runTransaction { transaction ->
                         val snapshot = transaction.get(profileRef).get()
@@ -82,11 +85,13 @@ fun Route.staffAuthRoutes() {
                         // Verify this profile belongs to the authenticated station account
                         val stationUid = profileData["stationUid"] as? String
                         if (stationUid != user.uid) {
-                            AuditService.logFailedAuth(
-                                uid = user.uid,
-                                attemptType = "STAFF_PIN_WRONG_STATION",
-                                reason = "Profile ${request.profileId} does not belong to station ${user.uid}"
-                            )
+                            auditEvent = {
+                                AuditService.logFailedAuth(
+                                    uid = user.uid,
+                                    attemptType = "STAFF_PIN_WRONG_STATION",
+                                    reason = "Profile ${request.profileId} does not belong to station ${user.uid}"
+                                )
+                            }
                             return@runTransaction AuthResult.error("Unauthorized: Profile does not belong to your station")
                         }
                         
@@ -159,12 +164,14 @@ fun Route.staffAuthRoutes() {
                                 "lastActivity" to FieldValue.serverTimestamp()
                             ))
                             
-                            // Log failed attempt
-                            AuditService.logFailedAuth(
-                                uid = user.uid,
-                                attemptType = "STAFF_PIN_INCORRECT",
-                                reason = "Profile ${request.profileId}, attempt $failedAttempts"
-                            )
+                            // Schedule audit log after transaction
+                            auditEvent = {
+                                AuditService.logFailedAuth(
+                                    uid = user.uid,
+                                    attemptType = "STAFF_PIN_INCORRECT",
+                                    reason = "Profile ${request.profileId}, attempt $failedAttempts"
+                                )
+                            }
                             
                             return@runTransaction AuthResult.error(
                                 "Incorrect PIN. Account locked for ${lockoutDuration / 1000} seconds. " +
@@ -215,30 +222,36 @@ fun Route.staffAuthRoutes() {
                             "lastActivity" to FieldValue.serverTimestamp()
                         ))
                         
-                        // Log successful authentication
+                        // Schedule audit log after transaction
                         val employeeId = profileData["employeeId"] as? String ?: ""
-                        AuditService.logAction(
-                            actorUid = user.uid,
-                            actorRole = user.role,
-                            actionType = "STAFF_SESSION_STARTED",
-                            targetId = request.profileId,
-                            outcome = "SUCCESS",
-                            metadata = mapOf(
-                                "employeeId" to employeeId,
-                                "deviceId" to request.deviceId,
-                                "stationType" to (profileData["stationType"] as? String ?: "UNKNOWN")
+                        val stationType = profileData["stationType"] as? String ?: "UNKNOWN"
+                        auditEvent = {
+                            AuditService.logAction(
+                                actorUid = user.uid,
+                                actorRole = user.role,
+                                actionType = "STAFF_SESSION_STARTED",
+                                targetId = request.profileId,
+                                outcome = "SUCCESS",
+                                metadata = mapOf(
+                                    "employeeId" to employeeId,
+                                    "deviceId" to request.deviceId,
+                                    "stationType" to stationType
+                                )
                             )
-                        )
+                        }
                         
                         AuthResult.success(StaffAuthResponse(
                             sessionToken = sessionToken,
                             profileId = request.profileId,
                             employeeId = employeeId,
                             name = profileData["name"] as? String ?: "",
-                            stationType = profileData["stationType"] as? String ?: "",
+                            stationType = stationType,
                             expiresAt = sessionExpiry
                         ))
                     }.get()
+                    
+                    // Execute audit logging after transaction completes
+                    auditEvent()
                     
                     when (result) {
                         is AuthResult.Success -> call.respond(HttpStatusCode.OK, result.data)

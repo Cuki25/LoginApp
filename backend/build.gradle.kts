@@ -1,7 +1,7 @@
 plugins {
-    kotlin("jvm") version "1.9.24"
+    kotlin("jvm")
     id("io.ktor.plugin") version "2.3.12"
-    kotlin("plugin.serialization") version "1.9.24"
+    kotlin("plugin.serialization")
 }
 
 group = "com.medkit"

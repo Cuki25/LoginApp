@@ -280,6 +280,130 @@ object FirebaseAuthManager {
         "badly formatted"     in raw            -> "Invalid email address."
         else                                    -> raw
     }
+    
+    // ══════════════════════════════════════════════════════════════════════════
+    // PHASE 1B: FIREBASE ID TOKEN AND CUSTOM CLAIMS
+    // ══════════════════════════════════════════════════════════════════════════
+    
+    /**
+     * Get Firebase ID token for authenticated backend requests
+     * 
+     * This token is cryptographically signed by Firebase and contains
+     * custom claims (role) that cannot be forged by clients.
+     * 
+     * The backend verifies this token using Firebase Admin SDK.
+     * 
+     * @param forceRefresh Force token refresh to get latest custom claims
+     * @param onSuccess Called with ID token string
+     * @param onError Called with error message
+     */
+    fun getIdToken(
+        forceRefresh: Boolean = false,
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val currentUser = auth.currentUser
+        if (currentUser == null) {
+            onError("Not authenticated")
+            return
+        }
+        
+        currentUser.getIdToken(forceRefresh)
+            .addOnSuccessListener { result ->
+                val token = result.token
+                if (token != null) {
+                    onSuccess(token)
+                } else {
+                    onError("Failed to retrieve ID token")
+                }
+            }
+            .addOnFailureListener { e ->
+                onError("Failed to get ID token: ${e.message}")
+            }
+    }
+    
+    /**
+     * Get custom claims from current user's ID token
+     * 
+     * Custom claims include the user's role (STUDENT, GUARD, NURSE, SUPER_ADMIN)
+     * which is set server-side by Super Admin and cannot be modified by clients.
+     * 
+     * @param forceRefresh Force token refresh to get latest custom claims
+     * @param onResult Called with claims map (role will be STUDENT if no custom claims)
+     */
+    fun getCustomClaims(
+        forceRefresh: Boolean = false,
+        onResult: (Map<String, Any>) -> Unit
+    ) {
+        val currentUser = auth.currentUser
+        if (currentUser == null) {
+            // Not authenticated - return empty claims
+            onResult(emptyMap())
+            return
+        }
+        
+        currentUser.getIdToken(forceRefresh)
+            .addOnSuccessListener { result ->
+                // Claims are available in the token result
+                val claims = result.claims ?: emptyMap()
+                onResult(claims)
+            }
+            .addOnFailureListener {
+                // Failed to get token - return empty claims
+                onResult(emptyMap())
+            }
+    }
+    
+    /**
+     * Get the user's trusted role from custom claims
+     * 
+     * This extracts the "role" claim from Firebase ID token.
+     * Returns "STUDENT" if no role is set (default).
+     * 
+     * @param forceRefresh Force token refresh
+     * @param onResult Called with role string
+     */
+    fun getTrustedRole(
+        forceRefresh: Boolean = false,
+        onResult: (String) -> Unit
+    ) {
+        getCustomClaims(forceRefresh) { claims ->
+            val role = claims["role"] as? String ?: "STUDENT"
+            onResult(role)
+        }
+    }
+    
+    /**
+     * Check if user has a specific role
+     * 
+     * @param role Role to check (STUDENT, GUARD, NURSE, SUPER_ADMIN)
+     * @param onResult Called with boolean result
+     */
+    fun hasRole(role: String, onResult: (Boolean) -> Unit) {
+        getTrustedRole { currentRole ->
+            onResult(currentRole == role)
+        }
+    }
+    
+    /**
+     * Force refresh ID token to get latest custom claims
+     * 
+     * Call this after:
+     * - Super Admin assigns a role
+     * - Account is suspended/reactivated
+     * - Any server-side custom claim changes
+     * 
+     * The refreshed token will be automatically used in subsequent getIdToken() calls.
+     */
+    fun refreshIdToken(
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        getIdToken(forceRefresh = true, 
+            onSuccess = { onSuccess() },
+            onError = onError
+        )
+    }
 }
 
 
