@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm")
+    kotlin("jvm") version "1.9.24"
     id("io.ktor.plugin") version "2.3.12"
     kotlin("plugin.serialization") version "1.9.24"
 }

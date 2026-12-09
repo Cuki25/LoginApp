@@ -16,9 +16,11 @@ fun Application.configureRouting() {
             call.respondText("OK", ContentType.Text.Plain, HttpStatusCode.OK)
         }
 
-        authRoutes()    // POST /auth/register, POST /auth/login
-        otpRoutes()     // POST /auth/send-otp, POST /auth/verify-otp
-        oauthRoutes()   // GET  /auth/google,   GET  /auth/microsoft (+ callbacks)
-        adminRoutes()   // POST /admin/users/{uid}/role (Firebase Admin operations)
+        authRoutes()            // POST /auth/register, POST /auth/login
+        otpRoutes()             // POST /auth/send-otp, POST /auth/verify-otp
+        oauthRoutes()           // GET  /auth/google,   GET  /auth/microsoft (+ callbacks)
+        adminRoutes()           // POST /admin/users/{uid}/role (Firebase Admin operations)
+        staffAuthRoutes()       // POST /staff/authenticate, /staff/validate-session, /staff/release-session
+        staffManagementRoutes() // GET  /staff/profiles, POST /staff/request-pin-reset, POST /admin/staff/profiles
     }
 }

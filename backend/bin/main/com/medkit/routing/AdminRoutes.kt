@@ -2,8 +2,10 @@ package com.medkit.routing
 
 import com.medkit.firebase.FirebaseAdmin
 import com.medkit.services.AuditService
+import com.medkit.auth.*
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.auth.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -12,215 +14,39 @@ import kotlinx.serialization.Serializable
 /**
  * Admin routes for user and role management
  * 
- * These endpoints require Super Admin authentication and use
- * Firebase Admin SDK to perform trusted operations.
+ * SECURITY: All routes require Firebase ID token authentication with Super Admin role.
+ * Uses Firebase Admin SDK for trusted operations.
  */
 fun Route.adminRoutes() {
     
+    // ═══════════════════════════════════════════════════════════════════════════
+    // BOOTSTRAP ENDPOINT (ONE-TIME SETUP)
+    // ═══════════════════════════════════════════════════════════════════════════
+    // This endpoint is intentionally OUTSIDE authentication to allow initial setup
+    // 
+    // WARNING: This is a HIGH-RISK endpoint. In production:
+    // 1. Protect with environment variable secret token
+    // 2. Disable after first use
+    // 3. Use IP whitelist
+    // 4. Use server-side provisioning command instead
+    
     route("/admin") {
-        
-        /**
-         * Set user role via Firebase custom claims
-         * 
-         * POST /admin/users/{uid}/role
-         * Body: { "role": "GUARD" | "NURSE" | "SUPER_ADMIN" | "STUDENT" }
-         * 
-         * This is the TRUSTED mechanism for role assignment.
-         * Custom claims are cryptographically signed and cannot be forged by clients.
-         */
-        post("/users/{uid}/role") {
-            try {
-                val uid = call.parameters["uid"]
-                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing uid parameter"))
-                
-                val request = call.receive<SetRoleRequest>()
-                
-                // Validate role
-                val validRoles = setOf("STUDENT", "GUARD", "NURSE", "SUPER_ADMIN")
-                if (request.role !in validRoles) {
-                    return@post call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to "Invalid role. Must be one of: ${validRoles.joinToString()}")
-                    )
-                }
-                
-                // TODO: Verify caller is Super Admin (read from JWT token)
-                // For now, this endpoint is unprotected for bootstrap purposes
-                
-                // Set custom claims
-                val claims = if (request.role == "STUDENT") {
-                    // Students have no custom claims (default role)
-                    emptyMap()
-                } else {
-                    mapOf("role" to request.role)
-                }
-                
-                FirebaseAdmin.setCustomClaims(uid, claims)
-                
-                // Log to audit
-                AuditService.logRoleAssignment(
-                    adminUid = "BOOTSTRAP",  // TODO: Get from JWT token
-                    targetUid = uid,
-                    newRole = request.role,
-                    previousRole = "STUDENT"
-                )
-                
-                call.respond(HttpStatusCode.OK, mapOf(
-                    "success" to true,
-                    "uid" to uid,
-                    "role" to request.role,
-                    "message" to "Role assigned successfully. User must refresh their token to see changes."
-                ))
-                
-            } catch (e: Exception) {
-                println("[AdminRoutes] Error setting role: ${e.message}")
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    mapOf("error" to "Failed to set role: ${e.message}")
-                )
-            }
-        }
-        
-        /**
-         * Get user information including custom claims
-         * 
-         * GET /admin/users/{uid}
-         */
-        get("/users/{uid}") {
-            try {
-                val uid = call.parameters["uid"]
-                    ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing uid parameter"))
-                
-                // TODO: Verify caller is Super Admin
-                
-                val userRecord = FirebaseAdmin.getUserByUid(uid)
-                
-                call.respond(HttpStatusCode.OK, mapOf(
-                    "uid" to userRecord.uid,
-                    "email" to userRecord.email,
-                    "displayName" to userRecord.displayName,
-                    "disabled" to userRecord.isDisabled,
-                    "emailVerified" to userRecord.isEmailVerified,
-                    "customClaims" to userRecord.customClaims,
-                    "creationTimestamp" to userRecord.userMetadata.creationTimestamp,
-                    "lastSignInTimestamp" to userRecord.userMetadata.lastSignInTimestamp
-                ))
-                
-            } catch (e: Exception) {
-                println("[AdminRoutes] Error getting user: ${e.message}")
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    mapOf("error" to "Failed to get user: ${e.message}")
-                )
-            }
-        }
-        
-        /**
-         * Get user by email
-         * 
-         * GET /admin/users/email/{email}
-         */
-        get("/users/email/{email}") {
-            try {
-                val email = call.parameters["email"]
-                    ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing email parameter"))
-                
-                // TODO: Verify caller is Super Admin
-                
-                val userRecord = FirebaseAdmin.getUserByEmail(email)
-                
-                call.respond(HttpStatusCode.OK, mapOf(
-                    "uid" to userRecord.uid,
-                    "email" to userRecord.email,
-                    "displayName" to userRecord.displayName,
-                    "disabled" to userRecord.isDisabled,
-                    "emailVerified" to userRecord.isEmailVerified,
-                    "customClaims" to userRecord.customClaims,
-                    "creationTimestamp" to userRecord.userMetadata.creationTimestamp,
-                    "lastSignInTimestamp" to userRecord.userMetadata.lastSignInTimestamp
-                ))
-                
-            } catch (e: Exception) {
-                println("[AdminRoutes] Error getting user by email: ${e.message}")
-                call.respond(
-                    HttpStatusCode.NotFound,
-                    mapOf("error" to "User not found: ${e.message}")
-                )
-            }
-        }
-        
-        /**
-         * Disable user account
-         * 
-         * POST /admin/users/{uid}/disable
-         */
-        post("/users/{uid}/disable") {
-            try {
-                val uid = call.parameters["uid"]
-                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing uid parameter"))
-                
-                // TODO: Verify caller is Super Admin
-                
-                FirebaseAdmin.disableUser(uid)
-                
-                call.respond(HttpStatusCode.OK, mapOf(
-                    "success" to true,
-                    "uid" to uid,
-                    "message" to "User account disabled successfully"
-                ))
-                
-            } catch (e: Exception) {
-                println("[AdminRoutes] Error disabling user: ${e.message}")
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    mapOf("error" to "Failed to disable user: ${e.message}")
-                )
-            }
-        }
-        
-        /**
-         * Enable user account
-         * 
-         * POST /admin/users/{uid}/enable
-         */
-        post("/users/{uid}/enable") {
-            try {
-                val uid = call.parameters["uid"]
-                    ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing uid parameter"))
-                
-                // TODO: Verify caller is Super Admin
-                
-                FirebaseAdmin.enableUser(uid)
-                
-                call.respond(HttpStatusCode.OK, mapOf(
-                    "success" to true,
-                    "uid" to uid,
-                    "message" to "User account enabled successfully"
-                ))
-                
-            } catch (e: Exception) {
-                println("[AdminRoutes] Error enabling user: ${e.message}")
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    mapOf("error" to "Failed to enable user: ${e.message}")
-                )
-            }
-        }
-        
-        /**
-         * Bootstrap first Super Admin
-         * 
-         * POST /admin/bootstrap
-         * Body: { "email": "admin@example.com" }
-         * 
-         * This endpoint should only be used during initial setup.
-         * In production, it should be disabled or protected by a secret token.
-         */
         post("/bootstrap") {
             try {
                 val request = call.receive<BootstrapRequest>()
                 
-                // TODO: Add protection mechanism (one-time token, IP whitelist, etc.)
+                // TODO: Add protection mechanism
+                // Example: require secret token from environment
+                val bootstrapSecret = System.getenv("BOOTSTRAP_SECRET")
+                if (bootstrapSecret != null && request.secret != bootstrapSecret) {
+                    return@post call.respond(
+                        HttpStatusCode.Forbidden,
+                        mapOf("error" to "Invalid bootstrap secret")
+                    )
+                }
+                
+                // Check if bootstrap has already been performed
+                // (Optional: Add a flag to prevent repeated execution)
                 
                 // Find user by email
                 val userRecord = FirebaseAdmin.getUserByEmail(request.email)
@@ -229,6 +55,14 @@ fun Route.adminRoutes() {
                 FirebaseAdmin.setCustomClaims(userRecord.uid, mapOf("role" to "SUPER_ADMIN"))
                 
                 println("[AdminRoutes] BOOTSTRAP: Set Super Admin role for ${request.email} (${userRecord.uid})")
+                
+                // Log the bootstrap action
+                AuditService.logRoleAssignment(
+                    adminUid = "SYSTEM_BOOTSTRAP",
+                    targetUid = userRecord.uid,
+                    newRole = "SUPER_ADMIN",
+                    previousRole = "STUDENT"
+                )
                 
                 call.respond(HttpStatusCode.OK, mapOf(
                     "success" to true,
@@ -246,6 +80,276 @@ fun Route.adminRoutes() {
             }
         }
     }
+    
+    // ═══════════════════════════════════════════════════════════════════════════
+    // AUTHENTICATED ADMIN ROUTES
+    // ═══════════════════════════════════════════════════════════════════════════
+    // All routes below require Firebase authentication with Super Admin role
+    
+    authenticate("firebase-auth") {
+        route("/admin") {
+            
+            /**
+             * Set user role via Firebase custom claims
+             * 
+             * POST /admin/users/{uid}/role
+             * Body: { "role": "GUARD" | "NURSE" | "SUPER_ADMIN" | "STUDENT" }
+             * 
+             * This is the TRUSTED mechanism for role assignment.
+             * Custom claims are cryptographically signed and cannot be forged by clients.
+             * 
+             * SECURITY: Requires Super Admin authentication
+             */
+            post("/users/{uid}/role") {
+                // Verify Super Admin role
+                val admin = call.requireSuperAdmin() ?: return@post
+                
+                try {
+                    val uid = call.parameters["uid"]
+                        ?: return@post call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Missing uid parameter")
+                        )
+                    
+                    val request = call.receive<SetRoleRequest>()
+                    
+                    // Validate role
+                    val validRoles = setOf("STUDENT", "GUARD", "NURSE", "SUPER_ADMIN")
+                    if (request.role !in validRoles) {
+                        return@post call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Invalid role. Must be one of: ${validRoles.joinToString()}")
+                        )
+                    }
+                    
+                    // Prevent self-demotion from Super Admin
+                    if (admin.uid == uid && admin.role == "SUPER_ADMIN" && request.role != "SUPER_ADMIN") {
+                        return@post call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Cannot demote yourself from Super Admin")
+                        )
+                    }
+                    
+                    // Get previous role for audit
+                    val targetUser = FirebaseAdmin.getUserByUid(uid)
+                    val previousRole = targetUser.customClaims?.get("role")?.toString() ?: "STUDENT"
+                    
+                    // Set custom claims
+                    val claims = if (request.role == "STUDENT") {
+                        // Students have no custom claims (default role)
+                        emptyMap()
+                    } else {
+                        mapOf("role" to request.role)
+                    }
+                    
+                    FirebaseAdmin.setCustomClaims(uid, claims)
+                    
+                    // Log to audit
+                    AuditService.logRoleAssignment(
+                        adminUid = admin.uid,
+                        targetUid = uid,
+                        newRole = request.role,
+                        previousRole = previousRole
+                    )
+                    
+                    call.respond(HttpStatusCode.OK, mapOf(
+                        "success" to true,
+                        "uid" to uid,
+                        "role" to request.role,
+                        "previousRole" to previousRole,
+                        "performedBy" to admin.email,
+                        "message" to "Role assigned successfully. User must refresh their token to see changes."
+                    ))
+                    
+                } catch (e: Exception) {
+                    println("[AdminRoutes] Error setting role: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.InternalServerError,
+                        mapOf("error" to "Failed to set role: ${e.message}")
+                    )
+                }
+            }
+            
+            /**
+             * Get user information including custom claims
+             * 
+             * GET /admin/users/{uid}
+             * 
+             * SECURITY: Requires Super Admin authentication
+             */
+            get("/users/{uid}") {
+                val admin = call.requireSuperAdmin() ?: return@get
+                
+                try {
+                    val uid = call.parameters["uid"]
+                        ?: return@get call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Missing uid parameter")
+                        )
+                    
+                    val userRecord = FirebaseAdmin.getUserByUid(uid)
+                    
+                    call.respond(HttpStatusCode.OK, mapOf(
+                        "uid" to userRecord.uid,
+                        "email" to userRecord.email,
+                        "displayName" to userRecord.displayName,
+                        "disabled" to userRecord.isDisabled,
+                        "emailVerified" to userRecord.isEmailVerified,
+                        "customClaims" to userRecord.customClaims,
+                        "role" to (userRecord.customClaims?.get("role")?.toString() ?: "STUDENT"),
+                        "creationTimestamp" to userRecord.userMetadata.creationTimestamp,
+                        "lastSignInTimestamp" to userRecord.userMetadata.lastSignInTimestamp
+                    ))
+                    
+                } catch (e: Exception) {
+                    println("[AdminRoutes] Error getting user: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.InternalServerError,
+                        mapOf("error" to "Failed to get user: ${e.message}")
+                    )
+                }
+            }
+            
+            /**
+             * Get user by email
+             * 
+             * GET /admin/users/email/{email}
+             * 
+             * SECURITY: Requires Super Admin authentication
+             */
+            get("/users/email/{email}") {
+                val admin = call.requireSuperAdmin() ?: return@get
+                
+                try {
+                    val email = call.parameters["email"]
+                        ?: return@get call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Missing email parameter")
+                        )
+                    
+                    val userRecord = FirebaseAdmin.getUserByEmail(email)
+                    
+                    call.respond(HttpStatusCode.OK, mapOf(
+                        "uid" to userRecord.uid,
+                        "email" to userRecord.email,
+                        "displayName" to userRecord.displayName,
+                        "disabled" to userRecord.isDisabled,
+                        "emailVerified" to userRecord.isEmailVerified,
+                        "customClaims" to userRecord.customClaims,
+                        "role" to (userRecord.customClaims?.get("role")?.toString() ?: "STUDENT"),
+                        "creationTimestamp" to userRecord.userMetadata.creationTimestamp,
+                        "lastSignInTimestamp" to userRecord.userMetadata.lastSignInTimestamp
+                    ))
+                    
+                } catch (e: Exception) {
+                    println("[AdminRoutes] Error getting user by email: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.NotFound,
+                        mapOf("error" to "User not found: ${e.message}")
+                    )
+                }
+            }
+            
+            /**
+             * Disable user account
+             * 
+             * POST /admin/users/{uid}/disable
+             * Body (optional): { "reason": "Account violation" }
+             * 
+             * SECURITY: Requires Super Admin authentication
+             */
+            post("/users/{uid}/disable") {
+                val admin = call.requireSuperAdmin() ?: return@post
+                
+                try {
+                    val uid = call.parameters["uid"]
+                        ?: return@post call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Missing uid parameter")
+                        )
+                    
+                    // Prevent self-disabling
+                    if (admin.uid == uid) {
+                        return@post call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Cannot disable your own account")
+                        )
+                    }
+                    
+                    val body = runCatching { call.receive<Map<String, String>>() }.getOrNull()
+                    val reason = body?.get("reason") ?: "Administrative action"
+                    
+                    FirebaseAdmin.disableUser(uid)
+                    
+                    // Log the action
+                    AuditService.logAccountSuspension(
+                        adminUid = admin.uid,
+                        targetUid = uid,
+                        reason = reason
+                    )
+                    
+                    call.respond(HttpStatusCode.OK, mapOf(
+                        "success" to true,
+                        "uid" to uid,
+                        "performedBy" to admin.email,
+                        "message" to "User account disabled successfully"
+                    ))
+                    
+                } catch (e: Exception) {
+                    println("[AdminRoutes] Error disabling user: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.InternalServerError,
+                        mapOf("error" to "Failed to disable user: ${e.message}")
+                    )
+                }
+            }
+            
+            /**
+             * Enable user account
+             * 
+             * POST /admin/users/{uid}/enable
+             * 
+             * SECURITY: Requires Super Admin authentication
+             */
+            post("/users/{uid}/enable") {
+                val admin = call.requireSuperAdmin() ?: return@post
+                
+                try {
+                    val uid = call.parameters["uid"]
+                        ?: return@post call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Missing uid parameter")
+                        )
+                    
+                    FirebaseAdmin.enableUser(uid)
+                    
+                    // Log the action
+                    AuditService.logAction(
+                        actorUid = admin.uid,
+                        actorRole = admin.role,
+                        actionType = "ACCOUNT_ENABLED",
+                        targetId = uid,
+                        outcome = "SUCCESS",
+                        metadata = mapOf("performedBy" to (admin.email ?: admin.uid))
+                    )
+                    
+                    call.respond(HttpStatusCode.OK, mapOf(
+                        "success" to true,
+                        "uid" to uid,
+                        "performedBy" to admin.email,
+                        "message" to "User account enabled successfully"
+                    ))
+                    
+                } catch (e: Exception) {
+                    println("[AdminRoutes] Error enabling user: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.InternalServerError,
+                        mapOf("error" to "Failed to enable user: ${e.message}")
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Serializable
@@ -255,5 +359,6 @@ data class SetRoleRequest(
 
 @Serializable
 data class BootstrapRequest(
-    val email: String
+    val email: String,
+    val secret: String? = null  // Optional bootstrap secret for protection
 )
