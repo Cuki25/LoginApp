@@ -70,4 +70,7 @@ object AppConfig {
     val resendApiKey:     String = get("RESEND_API_KEY")
     val resendFromEmail:  String = get("RESEND_FROM_EMAIL", "onboarding@resend.dev")
     val otpExpiryMinutes: Long   = get("OTP_EXPIRY_MINUTES", "10").toLong()
+
+    // ── Firebase Admin SDK ────────────────────────────────────────────────────
+    val firebaseServiceAccountPath: String? = get("FIREBASE_SERVICE_ACCOUNT_KEY").ifBlank { null }
 }

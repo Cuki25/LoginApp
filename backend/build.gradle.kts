@@ -52,6 +52,13 @@ dependencies {
     // JSON serialisation — used by EmailService to build the Resend payload
     implementation("com.google.code.gson:gson:2.10.1")
 
+    // Firebase Admin SDK — for custom claims and Firestore server operations
+    implementation("com.google.firebase:firebase-admin:9.2.0") {
+        // Resolve Guava listenablefuture conflict
+        exclude(group = "com.google.guava", module = "listenablefuture")
+    }
+    implementation("com.google.guava:guava:32.1.3-jre")
+
     // Logging
     implementation("ch.qos.logback:logback-classic:1.4.14")
 

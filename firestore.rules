@@ -9,20 +9,24 @@ service cloud.firestore {
     
     /**
      * Check if the authenticated user has a specific role
-     * Note: In Phase 1, this checks the user document. In production,
-     * this should use Firebase custom claims.
+     * 
+     * SECURITY: Reads from Firebase custom claims (cryptographically signed)
+     * rather than Firestore documents (which users can modify).
+     * 
+     * Custom claims are set server-side via Firebase Admin SDK and cannot
+     * be forged by clients.
      */
     function hasRole(role) {
       return request.auth != null 
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+        && request.auth.token.role == role;
     }
     
     /**
-     * Check if user is a student
+     * Check if user is a student (default role with no custom claims)
      */
     function isStudent() {
-      return hasRole('STUDENT');
+      return request.auth != null
+        && (!('role' in request.auth.token) || request.auth.token.role == 'STUDENT');
     }
     
     /**
@@ -98,9 +102,11 @@ service cloud.firestore {
            .hasOnly(['accountStatus', 'updatedAt']);
       
       // Allow user creation during registration (Firebase Auth handles this)
+      // CRITICAL: Prevent users from setting privileged roles via Firestore
+      // Roles MUST be assigned server-side via Firebase Admin SDK custom claims
       allow create: if request.auth != null 
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.role == 'STUDENT';
+        && (!('role' in request.resource.data) || request.resource.data.role == 'STUDENT');
     }
     
     // ════════════════════════════════════════════════════════════════════════
@@ -301,10 +307,11 @@ service cloud.firestore {
       allow read: if isStaff() 
         && resource.data.actorUid == request.auth.uid;
       
-      // System can create audit logs (server-side or trusted client)
-      allow create: if request.auth != null;
+      // CRITICAL: Only backend can create audit logs (marked with source: "BACKEND_TRUSTED")
+      // Client-generated audit entries cannot be trusted
+      allow create: if false;
       
-      // No one can update or delete audit logs
+      // No one can update or delete audit logs (immutable)
       allow update, delete: if false;
     }
     

@@ -19,5 +19,6 @@ fun Application.configureRouting() {
         authRoutes()    // POST /auth/register, POST /auth/login
         otpRoutes()     // POST /auth/send-otp, POST /auth/verify-otp
         oauthRoutes()   // GET  /auth/google,   GET  /auth/microsoft (+ callbacks)
+        adminRoutes()   // POST /admin/users/{uid}/role (Firebase Admin operations)
     }
 }
