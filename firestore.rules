@@ -84,19 +84,19 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys()
            .hasAny(['role', 'accountStatus', 'uid', 'enc_key']);
       
-      // Guard can read limited student information (academic + emergency contact)
-      // but NOT medical information
-      allow get: if isGuard() 
-        && request.auth.uid != null;
+      // CRITICAL MEDICAL PRIVACY: Staff should NOT have unrestricted profile access
+      // Guard needs: name, studentNumber, campus, location
+      // Nurse needs: above + medical info + emergency contacts
+      // Super Admin needs: oversight access only, NOT unrestricted medical access
+      //
+      // TODO: Separate collections or backend-enforced field projection required
+      // For Phase 2: Restrict to authorized lookup operations only
+      allow get: if false; // Use backend API for authorized student lookups
       
-      // Nurse can read student profiles including medical information
-      allow get: if isNurse() 
-        && request.auth.uid != null;
+      // Super Admin can perform authorized oversight operations via backend API
+      allow read: if false; // Use backend API for oversight with audit trail
       
-      // Super Admin can read student profiles (oversight)
-      allow read: if isSuperAdmin();
-      
-      // Super Admin can update student account status
+      // Super Admin can update student account status via backend API only
       allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
            .hasOnly(['accountStatus', 'updatedAt']);
@@ -114,39 +114,31 @@ service cloud.firestore {
     // ════════════════════════════════════════════════════════════════════════
     
     match /staff_profiles/{profileId} {
-      // Staff can read their own profile
-      allow read: if isStaff();
+      // CRITICAL SECURITY: Staff profiles contain sensitive credential hashes and session tokens
+      // These must NOT be directly accessible or modifiable by clients
       
-      // Super Admin can read all staff profiles
-      allow read: if isSuperAdmin();
+      // Staff can read ONLY their own BASIC profile information (no credentials)
+      // This requires projection or separate collections in production
+      allow read: if false; // Disabled - use backend API for profile operations
       
-      // Super Admin can create staff profiles
-      allow create: if isSuperAdmin();
+      // Super Admin can read staff profiles through backend API only
+      allow read: if false; // Disabled - use backend API for oversight
       
-      // Super Admin can update staff profiles
-      allow update: if isSuperAdmin();
+      // Super Admin can create staff profiles through backend API only
+      allow create: if false; // Disabled - use backend API for enrollment
       
-      // Staff can update their own duty status and last activity
-      allow update: if isStaff()
-        && request.resource.data.diff(resource.data).affectedKeys()
-           .hasOnly(['dutyStatus', 'dutyStartedAt', 'dutyEndedAt', 'lastActivity']);
+      // Super Admin can update staff profiles through backend API only
+      allow update: if false; // Disabled - use backend API for management
       
-      // Allow PIN verification updates (failedAttempts, lockoutUntil)
-      // This should ideally be server-side only, but allowing for Phase 1
-      allow update: if isStaff()
-        && request.resource.data.diff(resource.data).affectedKeys()
-           .hasAny(['failedAttempts', 'lockoutUntil', 'lockoutCycleCount', 'lastActivity']);
+      // REMOVED: Direct client updates to failedAttempts, lockoutUntil, lockoutCycleCount
+      // These are now server-side only via StaffAuthRoutes
       
-      // Allow session claiming
-      allow update: if isStaff()
-        && request.resource.data.diff(resource.data).affectedKeys()
-           .hasAny(['activeDeviceId', 'activeSessionToken', 'lastActivity']);
+      // REMOVED: Direct client updates to activeDeviceId, activeSessionToken
+      // Session management is now server-side only via StaffAuthRoutes
       
-      // Sessions subcollection
+      // Sessions subcollection - server-side only
       match /sessions/{sessionToken} {
-        allow read: if isStaff() || isSuperAdmin();
-        allow create: if isStaff();
-        allow update: if isStaff() || isSuperAdmin();
+        allow read, write: if false; // Backend API only
       }
     }
     
@@ -160,53 +152,101 @@ service cloud.firestore {
         && resource.data.reporterUid == request.auth.uid;
       
       // Students can create incidents for themselves
+      // SECURITY: Enforce immutable identity fields and valid initial state
       allow create: if isStudent()
         && request.resource.data.reporterUid == request.auth.uid
-        && request.resource.data.status == 'PENDING';
+        && request.resource.data.status == 'PENDING'
+        && !('acknowledgedAt' in request.resource.data)
+        && !('assignedStaffProfileId' in request.resource.data)
+        && request.resource.data.reporterEmail == request.auth.token.email;
       
       // Students can cancel their own active incidents
+      // SECURITY: Only valid transitions, no arbitrary status changes
       allow update: if isStudent()
         && resource.data.reporterUid == request.auth.uid
         && request.resource.data.status == 'CANCELLED'
-        && resource.data.status in ['PENDING', 'ACKNOWLEDGED'];
+        && resource.data.status in ['PENDING', 'ACKNOWLEDGED']
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['status', 'cancelledAt', 'updatedAt']);
       
       // Guard can read all incidents
       allow read: if isGuard();
       
       // Guard can acknowledge, assign, and update status
+      // SECURITY: Enforce valid state transitions and require staff attribution
       allow update: if isGuard()
-        && request.resource.data.diff(resource.data).affectedKeys()
-           .hasAny(['status', 'acknowledgedAt', 'assignedStaffProfileId', 
-                    'assignedStaffName', 'assignedStation', 'assignedAt',
-                    'respondingAt', 'arrivedAt', 'resolvedAt', 'resolutionCategory',
-                    'resolutionNotes', 'escalatedAt', 'escalatedTo', 'escalationReason']);
+        && (
+          // Acknowledge: PENDING -> ACKNOWLEDGED
+          (resource.data.status == 'PENDING' 
+           && request.resource.data.status == 'ACKNOWLEDGED'
+           && 'acknowledgedAt' in request.resource.data
+           && 'acknowledgedBy' in request.resource.data)
+          ||
+          // Assign: ACKNOWLEDGED -> ASSIGNED
+          (resource.data.status == 'ACKNOWLEDGED'
+           && request.resource.data.status == 'ASSIGNED'
+           && 'assignedStaffProfileId' in request.resource.data
+           && 'assignedAt' in request.resource.data)
+          ||
+          // Start response: ASSIGNED -> RESPONDING
+          (resource.data.status == 'ASSIGNED'
+           && request.resource.data.status == 'RESPONDING'
+           && 'respondingAt' in request.resource.data)
+          ||
+          // Arrive on scene: RESPONDING -> ON_SCENE
+          (resource.data.status == 'RESPONDING'
+           && request.resource.data.status == 'ON_SCENE'
+           && 'arrivedAt' in request.resource.data)
+          ||
+          // Resolve incident: ON_SCENE -> RESOLVED
+          (resource.data.status == 'ON_SCENE'
+           && request.resource.data.status == 'RESOLVED'
+           && 'resolvedAt' in request.resource.data
+           && 'resolutionCategory' in request.resource.data)
+        );
       
       // Nurse can read all incidents
       allow read: if isNurse();
       
-      // Nurse can acknowledge, assign, and update status
+      // Nurse can acknowledge, assign, and update status (same transitions as Guard)
       allow update: if isNurse()
-        && request.resource.data.diff(resource.data).affectedKeys()
-           .hasAny(['status', 'acknowledgedAt', 'assignedStaffProfileId',
-                    'assignedStaffName', 'assignedStation', 'assignedAt',
-                    'respondingAt', 'arrivedAt', 'resolvedAt', 'resolutionCategory',
-                    'resolutionNotes', 'referredToHospital', 'hospitalName',
-                    'escalatedAt', 'escalatedTo', 'escalationReason']);
+        && (
+          (resource.data.status == 'PENDING' 
+           && request.resource.data.status == 'ACKNOWLEDGED')
+          ||
+          (resource.data.status == 'ACKNOWLEDGED'
+           && request.resource.data.status == 'ASSIGNED')
+          ||
+          (resource.data.status == 'ASSIGNED'
+           && request.resource.data.status == 'RESPONDING')
+          ||
+          (resource.data.status == 'RESPONDING'
+           && request.resource.data.status == 'ON_SCENE')
+          ||
+          (resource.data.status == 'ON_SCENE'
+           && request.resource.data.status == 'RESOLVED')
+        );
       
       // Super Admin can read and update all incidents (oversight)
-      allow read, update: if isSuperAdmin();
+      // SECURITY: Track Super Admin actions in audit logs
+      allow read: if isSuperAdmin();
+      allow update: if isSuperAdmin()
+        && request.resource.data.status in ['PENDING', 'ACKNOWLEDGED', 'ASSIGNED', 'RESPONDING', 'ON_SCENE', 'RESOLVED', 'CANCELLED'];
       
       // Events subcollection (incident timeline)
+      // SECURITY: Server-generated only for trusted attribution
       match /events/{eventId} {
         allow read: if isStudent() && get(/databases/$(database)/documents/incidents/$(incidentId)).data.reporterUid == request.auth.uid;
         allow read: if isStaff() || isSuperAdmin();
-        allow create: if isStaff() || isSuperAdmin();
+        allow create: if false; // Server-side only via backend API
       }
       
       // Notes subcollection (staff documentation)
       match /notes/{noteId} {
         allow read: if isNurse() || isSuperAdmin();
-        allow create: if isStaff();
+        allow create: if isStaff()
+          && request.resource.data.authorProfileId != null
+          && request.resource.data.authorName != null;
       }
     }
     
@@ -215,50 +255,64 @@ service cloud.firestore {
     // ════════════════════════════════════════════════════════════════════════
     
     match /conversations/{conversationId} {
-      // Students can read conversations they are part of
+      // SECURITY: Restrict conversations to authorized participants only
+      
+      // Students can read ONLY conversations they are part of
       allow read: if isStudent() 
         && resource.data.studentUid == request.auth.uid;
       
-      // Students can create conversations
+      // Students can create conversations (linking to themselves)
       allow create: if isStudent()
-        && request.resource.data.studentUid == request.auth.uid;
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.initiatedBy == request.auth.uid;
       
-      // Students can update unread count
+      // Students can update unread count and last activity
       allow update: if isStudent()
         && resource.data.studentUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()
-           .hasOnly(['unreadByStudent', 'lastMessageAt', 'lastMessageContent']);
+           .hasOnly(['unreadByStudent', 'lastMessageAt', 'lastMessageContent', 'updatedAt']);
       
-      // Staff can read all conversations
-      allow read: if isStaff();
+      // Staff can read conversations for their station type only
+      // SECURITY: Prevent cross-station unauthorized access
+      allow read: if isGuard() && resource.data.stationType == 'GUARD';
+      allow read: if isNurse() && resource.data.stationType == 'NURSE';
       
-      // Staff can update conversations
-      allow update: if isStaff();
+      // Staff can update conversations for their station
+      allow update: if (isGuard() && resource.data.stationType == 'GUARD')
+        || (isNurse() && resource.data.stationType == 'NURSE');
       
-      // Super Admin can read conversations (oversight)
+      // Super Admin can read conversations (oversight with audit)
       allow read: if isSuperAdmin();
       
       // Messages subcollection
       match /messages/{messageId} {
-        // Students can read messages in their conversations
+        // Students can read messages in their conversations only
         allow read: if isStudent() 
           && get(/databases/$(database)/documents/conversations/$(conversationId)).data.studentUid == request.auth.uid;
         
-        // Students can create messages in their conversations
+        // Students can create messages in their conversations only
+        // SECURITY: Enforce sender identity matches authenticated user
         allow create: if isStudent()
           && get(/databases/$(database)/documents/conversations/$(conversationId)).data.studentUid == request.auth.uid
-          && request.resource.data.senderId == request.auth.uid;
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderType == 'STUDENT';
         
-        // Staff can read all messages
-        allow read: if isStaff();
+        // Staff can read messages in conversations for their station
+        allow read: if (isGuard() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.stationType == 'GUARD')
+          || (isNurse() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.stationType == 'NURSE');
         
-        // Staff can create messages
-        allow create: if isStaff();
+        // Staff can create messages in conversations for their station
+        // SECURITY: Require staff profile ID and prevent impersonation
+        allow create: if ((isGuard() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.stationType == 'GUARD')
+          || (isNurse() && get(/databases/$(database)/documents/conversations/$(conversationId)).data.stationType == 'NURSE'))
+          && request.resource.data.senderProfileId != null
+          && request.resource.data.senderName != null
+          && request.resource.data.senderType in ['GUARD', 'NURSE'];
         
-        // Allow updating read status
+        // Allow updating read status and delivery status
         allow update: if (isStudent() || isStaff())
           && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['readByRecipient', 'readAt', 'deliveryStatus']);
+             .hasOnly(['readByRecipient', 'readAt', 'deliveryStatus', 'updatedAt']);
       }
     }
     

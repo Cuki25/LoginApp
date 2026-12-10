@@ -132,8 +132,10 @@ object RetrofitClient {
     }
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        // BODY logs full request/response in Logcat — useful during development.
-        level = HttpLoggingInterceptor.Level.BODY
+        // SECURITY: HEADERS level logs request/response headers and metadata
+        // but NOT sensitive body content (tokens, PINs, medical data)
+        // Use BODY level ONLY in isolated development with synthetic data
+        level = HttpLoggingInterceptor.Level.HEADERS
     }
 
     private val okHttpClient = OkHttpClient.Builder()
