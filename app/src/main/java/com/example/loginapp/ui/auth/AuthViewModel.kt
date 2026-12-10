@@ -77,21 +77,43 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                 ) { result ->
                     when (result) {
                         is FirebaseAuthManager.LoginResult.Success -> {
-                            _uiState.update {
-                                it.copy(
-                                    isLoading = false,
-                                    userRole = userRole,
-                                    needsStationProfilePicker = (userRole == RoleConfig.UserRole.GUARD || userRole == RoleConfig.UserRole.NURSE),
-                                    authSuccess = if (userRole == RoleConfig.UserRole.SUPER_ADMIN) {
-                                        AuthSuccessData(
-                                            token = result.uid,
-                                            email = email,
-                                            userId = result.uid,
-                                            role = "super_admin"
-                                        )
-                                    } else null
-                                )
-                            }
+                            // Retrieve Firebase ID token and custom claims
+                            FirebaseAuthManager.getIdToken(forceRefresh = true,
+                                onSuccess = { idToken ->
+                                    session.saveFirebaseIdToken(idToken)
+                                    
+                                    // Get trusted role from custom claims
+                                    FirebaseAuthManager.getTrustedRole(forceRefresh = false) { trustedRole ->
+                                        session.saveTrustedRole(trustedRole)
+                                        
+                                        val resolvedRole = when (trustedRole) {
+                                            "GUARD" -> RoleConfig.UserRole.GUARD
+                                            "NURSE" -> RoleConfig.UserRole.NURSE
+                                            "SUPER_ADMIN" -> RoleConfig.UserRole.SUPER_ADMIN
+                                            else -> RoleConfig.UserRole.STUDENT
+                                        }
+                                        
+                                        _uiState.update {
+                                            it.copy(
+                                                isLoading = false,
+                                                userRole = resolvedRole,
+                                                needsStationProfilePicker = (resolvedRole == RoleConfig.UserRole.GUARD || resolvedRole == RoleConfig.UserRole.NURSE),
+                                                authSuccess = if (resolvedRole == RoleConfig.UserRole.SUPER_ADMIN) {
+                                                    AuthSuccessData(
+                                                        token = result.uid,
+                                                        email = email,
+                                                        userId = result.uid,
+                                                        role = trustedRole.lowercase()
+                                                    )
+                                                } else null
+                                            )
+                                        }
+                                    }
+                                },
+                                onError = { error ->
+                                    _uiState.update { it.copy(isLoading = false, errorMessage = "Failed to get authentication token: $error") }
+                                }
+                            )
                         }
                         is FirebaseAuthManager.LoginResult.NeedsDeviceVerification -> {
                             // Should not happen for staff (they don't have device trust), but handle anyway
@@ -122,6 +144,34 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                         session  = session
                     ) { fbResult ->
                         when (fbResult) {
+                            is FirebaseAuthManager.LoginResult.Success -> {
+                                // Save Firebase ID token and trusted role
+                                FirebaseAuthManager.getIdToken(forceRefresh = true,
+                                    onSuccess = { idToken ->
+                                        session.saveFirebaseIdToken(idToken)
+                                        FirebaseAuthManager.getTrustedRole { trustedRole ->
+                                            session.saveTrustedRole(trustedRole)
+                                            _uiState.update { 
+                                                it.copy(
+                                                    isLoading = false,
+                                                    authSuccess = result.data,
+                                                    userRole = RoleConfig.UserRole.STUDENT
+                                                ) 
+                                            }
+                                        }
+                                    },
+                                    onError = { 
+                                        // Still allow login even if token retrieval fails
+                                        _uiState.update { 
+                                            it.copy(
+                                                isLoading = false,
+                                                authSuccess = result.data,
+                                                userRole = RoleConfig.UserRole.STUDENT
+                                            ) 
+                                        }
+                                    }
+                                )
+                            }
                             is FirebaseAuthManager.LoginResult.NeedsDeviceVerification ->
                                 _uiState.update {
                                     it.copy(
@@ -157,45 +207,59 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         ) { result ->
             when (result) {
                 is FirebaseAuthManager.LoginResult.Success -> {
-                    // Load profile from Firestore to get fullName
-                    val uid = result.uid
-                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                        .collection("users").document(uid).get()
-                        .addOnSuccessListener { snap ->
-                            val firstName = snap.getString("first_name") ?: ""
-                            val lastName = snap.getString("last_name") ?: ""
-                            val fullName = "$firstName $lastName".trim().ifBlank { email.substringBefore('@') }
+                    // Retrieve Firebase ID token and custom claims first
+                    FirebaseAuthManager.getIdToken(forceRefresh = true,
+                        onSuccess = { idToken ->
+                            session.saveFirebaseIdToken(idToken)
                             
-                            session.saveSosProfile(
-                                ecName = snap.getString("emergencyContactName") ?: "",
-                                ecPhone = snap.getString("emergencyContactPhone") ?: "",
-                                bloodType = snap.getString("blood_type") ?: "",
-                                fullName = fullName,
-                                allergies = snap.getString("allergies") ?: "",
-                                conditions = snap.getString("medicalConditions") ?: ""
-                            )
-                            
-                            _uiState.update {
-                                it.copy(
-                                    isLoading   = false,
-                                    authSuccess = AuthSuccessData(
-                                        token = result.uid, email = email,
-                                        userId = result.uid, role = "user"
-                                    )
-                                )
+                            FirebaseAuthManager.getTrustedRole { trustedRole ->
+                                session.saveTrustedRole(trustedRole)
+                                
+                                // Load profile from Firestore to get fullName
+                                val uid = result.uid
+                                com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                    .collection("users").document(uid).get()
+                                    .addOnSuccessListener { snap ->
+                                        val firstName = snap.getString("first_name") ?: ""
+                                        val lastName = snap.getString("last_name") ?: ""
+                                        val fullName = "$firstName $lastName".trim().ifBlank { email.substringBefore('@') }
+                                        
+                                        session.saveSosProfile(
+                                            ecName = snap.getString("emergencyContactName") ?: "",
+                                            ecPhone = snap.getString("emergencyContactPhone") ?: "",
+                                            bloodType = snap.getString("blood_type") ?: "",
+                                            fullName = fullName,
+                                            allergies = snap.getString("allergies") ?: "",
+                                            conditions = snap.getString("medicalConditions") ?: ""
+                                        )
+                                        
+                                        _uiState.update {
+                                            it.copy(
+                                                isLoading   = false,
+                                                authSuccess = AuthSuccessData(
+                                                    token = result.uid, email = email,
+                                                    userId = result.uid, role = trustedRole.lowercase()
+                                                )
+                                            )
+                                        }
+                                    }
+                                    .addOnFailureListener {
+                                        _uiState.update {
+                                            it.copy(
+                                                isLoading   = false,
+                                                authSuccess = AuthSuccessData(
+                                                    token = result.uid, email = email,
+                                                    userId = result.uid, role = trustedRole.lowercase()
+                                                )
+                                            )
+                                        }
+                                    }
                             }
+                        },
+                        onError = { error ->
+                            _uiState.update { it.copy(isLoading = false, errorMessage = "Failed to get authentication token: $error") }
                         }
-                        .addOnFailureListener {
-                            _uiState.update {
-                                it.copy(
-                                    isLoading   = false,
-                                    authSuccess = AuthSuccessData(
-                                        token = result.uid, email = email,
-                                        userId = result.uid, role = "user"
-                                    )
-                                )
-                            }
-                        }
+                    )
                 }
                 is FirebaseAuthManager.LoginResult.NeedsDeviceVerification ->
                     _uiState.update {

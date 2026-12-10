@@ -22,34 +22,80 @@ fun Route.adminRoutes() {
     // ═══════════════════════════════════════════════════════════════════════════
     // BOOTSTRAP ENDPOINT (ONE-TIME SETUP)
     // ═══════════════════════════════════════════════════════════════════════════
-    // This endpoint is intentionally OUTSIDE authentication to allow initial setup
+    // SECURITY: Fail-closed by default. Bootstrap is DISABLED unless explicitly enabled.
     // 
-    // WARNING: This is a HIGH-RISK endpoint. In production:
-    // 1. Protect with environment variable secret token
-    // 2. Disable after first use
-    // 3. Use IP whitelist
-    // 4. Use server-side provisioning command instead
+    // To enable bootstrap (development/initial setup only):
+    // 1. Set BOOTSTRAP_ENABLED=true environment variable
+    // 2. Set BOOTSTRAP_SECRET=<strong-random-secret> environment variable
+    // 3. After first Super Admin provisioned, unset BOOTSTRAP_ENABLED
+    // 
+    // PRODUCTION: Use server-side Firebase CLI command instead:
+    //   firebase auth:import --hash-algo=bcrypt users.json
+    //   OR manually set custom claims via Firebase Console
     
     route("/admin") {
         post("/bootstrap") {
             try {
+                // FAIL-CLOSED: Reject if not explicitly enabled
+                val bootstrapEnabled = System.getenv("BOOTSTRAP_ENABLED")?.equals("true", ignoreCase = true) ?: false
+                if (!bootstrapEnabled) {
+                    println("[AdminRoutes] SECURITY: Bootstrap rejected - not enabled")
+                    return@post call.respond(
+                        HttpStatusCode.Forbidden,
+                        mapOf(
+                            "error" to "Bootstrap endpoint is disabled",
+                            "message" to "Set BOOTSTRAP_ENABLED=true and BOOTSTRAP_SECRET to enable"
+                        )
+                    )
+                }
+                
                 val request = call.receive<BootstrapRequest>()
                 
-                // TODO: Add protection mechanism
-                // Example: require secret token from environment
+                // REQUIRED: Bootstrap secret must be configured
                 val bootstrapSecret = System.getenv("BOOTSTRAP_SECRET")
-                if (bootstrapSecret != null && request.secret != bootstrapSecret) {
+                if (bootstrapSecret.isNullOrEmpty()) {
+                    println("[AdminRoutes] SECURITY: Bootstrap rejected - secret not configured")
+                    return@post call.respond(
+                        HttpStatusCode.Forbidden,
+                        mapOf("error" to "Bootstrap secret not configured")
+                    )
+                }
+                
+                // REQUIRED: Secret must match
+                if (request.secret != bootstrapSecret) {
+                    println("[AdminRoutes] SECURITY: Bootstrap rejected - invalid secret")
+                    AuditService.logAction(
+                        actorUid = "ANONYMOUS",
+                        actorRole = "NONE",
+                        actionType = "BOOTSTRAP_UNAUTHORIZED_ATTEMPT",
+                        targetId = request.email,
+                        outcome = "REJECTED",
+                        metadata = mapOf("reason" to "Invalid secret")
+                    )
                     return@post call.respond(
                         HttpStatusCode.Forbidden,
                         mapOf("error" to "Invalid bootstrap secret")
                     )
                 }
                 
-                // Check if bootstrap has already been performed
-                // (Optional: Add a flag to prevent repeated execution)
-                
                 // Find user by email
                 val userRecord = FirebaseAdmin.getUserByEmail(request.email)
+                
+                // Check if already Super Admin
+                val existingClaims = userRecord.customClaims
+                val existingRole = existingClaims?.get("role") as? String
+                if (existingRole == "SUPER_ADMIN") {
+                    println("[AdminRoutes] BOOTSTRAP: User ${request.email} already has Super Admin role")
+                    return@post call.respond(
+                        HttpStatusCode.OK,
+                        mapOf(
+                            "success" to true,
+                            "message" to "User already has Super Admin role",
+                            "uid" to userRecord.uid,
+                            "email" to userRecord.email
+                        )
+                    )
+                }
                 
                 // Set Super Admin role
                 FirebaseAdmin.setCustomClaims(userRecord.uid, mapOf("role" to "SUPER_ADMIN"))
@@ -61,14 +107,14 @@ fun Route.adminRoutes() {
                     adminUid = "SYSTEM_BOOTSTRAP",
                     targetUid = userRecord.uid,
                     newRole = "SUPER_ADMIN",
-                    previousRole = "STUDENT"
+                    previousRole = existingRole ?: "STUDENT"
                 )
                 
                 call.respond(HttpStatusCode.OK, mapOf(
                     "success" to true,
                     "uid" to userRecord.uid,
                     "email" to userRecord.email,
-                    "message" to "Super Admin role assigned successfully"
+                    "message" to "Super Admin role assigned successfully. DISABLE BOOTSTRAP_ENABLED now."
                 ))
                 
             } catch (e: Exception) {
@@ -360,5 +406,5 @@ data class SetRoleRequest(
 @Serializable
 data class BootstrapRequest(
     val email: String,
-    val secret: String? = null  // Optional bootstrap secret for protection
+    val secret: String  // REQUIRED: Bootstrap secret for protection
 )

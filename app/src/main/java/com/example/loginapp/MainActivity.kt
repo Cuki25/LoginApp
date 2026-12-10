@@ -38,6 +38,9 @@ class MainActivity : ComponentActivity() {
 
         session  = SessionManager(this)
         appPrefs = AppPreferences(this)
+        
+        // Initialize RetrofitClient with Firebase Auth token injection
+        com.example.loginapp.data.network.RetrofitClient.init(this)
 
         oauthDeepLinkUri = intent.extractOAuthUri()
 
