@@ -42,7 +42,13 @@ object RetrofitClient {
      * Firebase Auth Token Interceptor
      * 
      * Automatically retrieves and injects Firebase ID token into requests.
-     * Token is refreshed if expired.
+     * Token is refreshed if expired or approaching expiration.
+     * 
+     * SECURITY:
+     * - Firebase SDK handles token caching and automatic refresh
+     * - Tokens are valid for 1 hour
+     * - SDK automatically refreshes expired tokens
+     * - forceRefresh=false uses cached token if still valid
      */
     private class FirebaseAuthInterceptor(private val sessionManager: SessionManager?) : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
@@ -59,43 +65,70 @@ object RetrofitClient {
                 return chain.proceed(originalRequest)
             }
             
-            // Get fresh Firebase ID token (suspending call in blocking context)
+            // Get fresh Firebase ID token
+            // Firebase SDK automatically handles:
+            // - Token caching
+            // - Expiration detection
+            // - Automatic refresh when expired
+            // - Custom claims updates
             val idToken = runBlocking {
-                getFirebaseIdTokenSync()
+                getFirebaseIdTokenSync(forceRefresh = false)
             }
             
             // If we got a token, inject it into Authorization header
-            val requestWithAuth = if (idToken != null) {
-                originalRequest.newBuilder()
+            if (idToken != null) {
+                val requestWithAuth = originalRequest.newBuilder()
                     .header("Authorization", "Bearer $idToken")
                     .build()
+                
+                // Make the request
+                val response = chain.proceed(requestWithAuth)
+                
+                // If we get 401 Unauthorized, try once more with fresh token
+                // This handles the edge case where token expired between retrieval and request
+                if (response.code == 401) {
+                    response.close()
+                    
+                    // Get a fresh token with force refresh
+                    val freshToken = runBlocking {
+                        getFirebaseIdTokenSync(forceRefresh = true)
+                    }
+                    
+                    if (freshToken != null) {
+                        val retryRequest = originalRequest.newBuilder()
+                            .header("Authorization", "Bearer $freshToken")
+                            .build()
+                        return chain.proceed(retryRequest)
+                    }
+                }
+                
+                return response
             } else {
                 // No token available - proceed without auth
                 // Backend will reject if endpoint requires authentication
-                originalRequest
+                return chain.proceed(originalRequest)
             }
-            
-            return chain.proceed(requestWithAuth)
         }
         
-        private suspend fun getFirebaseIdTokenSync(): String? = suspendCancellableCoroutine { continuation ->
-            FirebaseAuthManager.getIdToken(
-                forceRefresh = false, // Use cached token if valid
-                onSuccess = { token ->
-                    // Save to session for reference
-                    sessionManager?.saveFirebaseIdToken(token)
-                    if (continuation.isActive) {
-                        continuation.resume(token)
+        private suspend fun getFirebaseIdTokenSync(forceRefresh: Boolean): String? = 
+            suspendCancellableCoroutine { continuation ->
+                FirebaseAuthManager.getIdToken(
+                    forceRefresh = forceRefresh,
+                    onSuccess = { token ->
+                        // Save to session for reference
+                        sessionManager?.saveFirebaseIdToken(token)
+                        if (continuation.isActive) {
+                            continuation.resume(token)
+                        }
+                    },
+                    onError = { error ->
+                        println("[RetrofitClient] Failed to get Firebase ID token: $error")
+                        if (continuation.isActive) {
+                            continuation.resume(null)
+                        }
                     }
-                },
-                onError = { error ->
-                    println("[RetrofitClient] Failed to get Firebase ID token: $error")
-                    if (continuation.isActive) {
-                        continuation.resume(null)
-                    }
-                }
-            )
-        }
+                )
+            }
     }
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
