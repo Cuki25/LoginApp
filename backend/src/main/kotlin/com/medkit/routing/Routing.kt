@@ -22,5 +22,6 @@ fun Application.configureRouting() {
         adminRoutes()           // POST /admin/users/{uid}/role (Firebase Admin operations)
         staffAuthRoutes()       // POST /staff/authenticate, /staff/validate-session, /staff/release-session
         staffManagementRoutes() // GET  /staff/profiles, POST /staff/request-pin-reset, POST /admin/staff/profiles
+        incidentRoutes()        // POST /incidents, POST /incidents/{id}/events
     }
 }

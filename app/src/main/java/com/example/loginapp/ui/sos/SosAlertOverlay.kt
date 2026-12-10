@@ -24,15 +24,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.loginapp.data.SessionManager
+import com.example.loginapp.data.repository.IncidentRepository
+import com.example.loginapp.ui.components.EditableDropdown
 import com.example.loginapp.ui.theme.AppLanguage
 import com.example.loginapp.ui.theme.FieldShape
 import com.example.loginapp.ui.theme.SosS
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import java.text.SimpleDateFormat
-import java.util.*
 
 private val SosRed   = Color(0xFFE53935)
 private val SosWhite = Color(0xFFFFFFFF)
@@ -45,7 +42,7 @@ fun SosAlertOverlay(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val firestore = FirebaseFirestore.getInstance()
+    val incidentRepo = remember { IncidentRepository() }
 
     val currentUid = session.getUserId() ?: ""
     val studentNumber = session.getStudentNumber()
@@ -71,76 +68,49 @@ fun SosAlertOverlay(
     val conditions = session.getConditions().ifBlank { SosS.alertNone(lang) }
     val ecName     = session.getEcName().ifBlank { "—" }
     val ecPhone    = session.getEcPhone()
+
+    // Floor and location selection
+    var selectedFloor by remember { mutableStateOf("") }
+    var locationDescription by remember { mutableStateOf("") }
     
-    // Get academic info
-    val academicLevel = session.getAcademicLevel()
-    val courseOrStrand = session.getCourseOrStrand()
-    val sectionNumber = session.getSectionNumber()
-    val religion = session.getReligion()
-    val dateOfBirth = session.getDateOfBirth()
-    val age = if (dateOfBirth.isNotBlank()) calculateAgeFromDob(dateOfBirth) else 0
+    // Submission state
+    var isSubmitting by remember { mutableStateOf(false) }
+    var submissionError by remember { mutableStateOf<String?>(null) }
+    var incidentReferenceNumber by remember { mutableStateOf<String?>(null) }
+    var submissionSuccess by remember { mutableStateOf(false) }
 
-    // Query recent floor from emergency_messages (5 minutes)
-    var recentFloor by remember { mutableStateOf<String?>(null) }
-    var recentMessage by remember { mutableStateOf<String?>(null) }
-    var alertDocId by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        scope.launch {
-            try {
-                // Query emergency_messages sent within last 5 minutes
-                val fiveMinutesAgo = System.currentTimeMillis() - 300_000L
-                val snapshot = firestore.collection("emergency_messages")
-                    .whereEqualTo("senderUid", currentUid)
-                    .whereGreaterThanOrEqualTo("timestamp", fiveMinutesAgo)
-                    .orderBy("timestamp", Query.Direction.DESCENDING)
-                    .limit(1)
-                    .get()
-                    .await()
-                
-                if (!snapshot.isEmpty) {
-                    val doc = snapshot.documents.first()
-                    recentFloor = doc.getString("floorTag")
-                    recentMessage = doc.getString("text")
-                }
-                
-                // Create SOS alert document
-                val alertData = hashMapOf(
-                    "studentUid" to currentUid,
-                    "fullName" to fullName,
-                    "studentNumber" to studentNumber,
-                    "academicLevel" to academicLevel,
-                    "courseOrStrand" to courseOrStrand,
-                    "sectionNumber" to sectionNumber,
-                    "age" to age,
-                    "religion" to religion,
-                    "bloodType" to bloodType,
-                    "allergies" to allergies,
-                    "medicalConditions" to conditions,
-                    "emergencyContactName" to ecName,
-                    "emergencyContactPhone" to ecPhone,
-                    "recentFloor" to recentFloor,
-                    "recentMessage" to recentMessage,
-                    "status" to "ACTIVE",
-                    "responderName" to null,
-                    "triageNotes" to "",
-                    "timestamp" to System.currentTimeMillis()
-                )
-                
-                val alertDoc = firestore.collection("sos_alerts").add(alertData).await()
-                alertDocId = alertDoc.id
-            } catch (e: Exception) {
-                // Silent fail - alert still shows locally
-            }
+    fun submitIncident() {
+        if (selectedFloor.isBlank()) {
+            submissionError = "Please select your floor"
+            return
         }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            // When overlay closes, mark alert as RESOLVED if it exists
-            alertDocId?.let { docId ->
-                firestore.collection("sos_alerts").document(docId)
-                    .update("status", "RESOLVED")
+        
+        isSubmitting = true
+        submissionError = null
+        
+        scope.launch {
+            val result = incidentRepo.createIncident(
+                reporterUid = currentUid,
+                reporterName = fullName,
+                reporterStudentNumber = studentNumber,
+                campus = campus,
+                reportedFloor = selectedFloor,
+                roomNumber = "",
+                locationDescription = locationDescription.ifBlank { 
+                    "Blood Type: $bloodType | Allergies: $allergies | Conditions: $conditions"
+                },
+                additionalNotes = "EC: $ecName ($ecPhone)",
+                isBystanderReport = false,
+                incidentCategory = "MEDICAL_EMERGENCY"
+            )
+            
+            isSubmitting = false
+            
+            result.onSuccess { refNumber ->
+                incidentReferenceNumber = refNumber
+                submissionSuccess = true
+            }.onFailure { error ->
+                submissionError = error.message ?: "Failed to submit incident"
             }
         }
     }
@@ -205,24 +175,90 @@ fun SosAlertOverlay(
                         MedRow(SosS.alertAllergies(lang),  allergies)
                         MedRow(SosS.alertConditions(lang), conditions)
                         
-                        // Show floor only if detected within 5 minutes
-                        if (recentFloor != null) {
-                            Spacer(Modifier.height(8.dp))
+                        // Show submission status
+                        if (submissionSuccess && incidentReferenceNumber != null) {
+                            Spacer(Modifier.height(12.dp))
                             Surface(
-                                color = Color(0xFFFFEBEE),
+                                color = Color(0xFFE8F5E9),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Filled.LocationOn, null, 
-                                        tint = SosRed, modifier = Modifier.size(20.dp))
+                                Column(Modifier.padding(12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Filled.CheckCircle, null, 
+                                            tint = Color(0xFF2E7D32), modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("✓ Emergency Submitted",
+                                            fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF2E7D32))
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("Ref: $incidentReferenceNumber",
+                                        fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF1B5E20))
+                                    Text("Help is on the way. Stay where you are.",
+                                        fontSize = 11.sp, color = Color(0xFF2E7D32))
+                                }
+                            }
+                        }
+                        
+                        // Show floor selector if not yet submitted
+                        if (!submissionSuccess) {
+                            Spacer(Modifier.height(12.dp))
+                            Text("📍 Your Location", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                color = SosRed)
+                            Spacer(Modifier.height(6.dp))
+                            
+                            EditableDropdown(
+                                label = "Select Floor*",
+                                options = listOf("Ground Floor", "2nd Floor", "3rd Floor", "4th Floor", 
+                                    "5th Floor", "6th Floor", "7th Floor", "8th Floor", "Rooftop"),
+                                value = selectedFloor,
+                                onValueChange = { selectedFloor = it },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = locationDescription,
+                                onValueChange = { locationDescription = it },
+                                label = { Text("Room/Area (Optional)", fontSize = 12.sp) },
+                                placeholder = { Text("e.g., Room 304, Cafeteria", fontSize = 11.sp) },
+                                shape = FieldShape,
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            
+                            if (submissionError != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    submissionError ?: "",
+                                    fontSize = 11.sp,
+                                    color = Color.Red,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick = { submitIncident() },
+                                enabled = !isSubmitting && selectedFloor.isNotBlank(),
+                                shape = FieldShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                if (isSubmitting) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(Icons.Filled.Send, null, tint = Color.White,
+                                        modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("📍 Reported Floor: $recentFloor",
-                                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                        color = SosRed)
+                                    Text("SUBMIT EMERGENCY",
+                                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                 }
                             }
                         }
@@ -298,21 +334,5 @@ private fun MedRow(label: String, value: String) {
             color = Color(0xFF555555), modifier = Modifier.width(100.dp))
         Text(value, fontSize = 13.sp, fontWeight = FontWeight.Medium,
             color = Color(0xFF111111))
-    }
-}
-
-private fun calculateAgeFromDob(dobString: String): Int {
-    return try {
-        val dob = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(dobString) ?: return 0
-        val dobCal = Calendar.getInstance().apply { time = dob }
-        val today = Calendar.getInstance()
-        
-        var age = today.get(Calendar.YEAR) - dobCal.get(Calendar.YEAR)
-        if (today.get(Calendar.DAY_OF_YEAR) < dobCal.get(Calendar.DAY_OF_YEAR)) {
-            age--
-        }
-        age
-    } catch (e: Exception) {
-        0
     }
 }

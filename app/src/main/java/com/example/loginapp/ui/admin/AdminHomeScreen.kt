@@ -20,22 +20,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.loginapp.data.SessionManager
+import com.example.loginapp.data.models.Incident
+import com.example.loginapp.data.models.IncidentStatus
+import com.example.loginapp.data.repository.IncidentRepository
 import com.example.loginapp.ui.hospitals.allHospitals
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
-
-data class RecentActivityItem(
-    val id: String = "",
-    val title: String = "",
-    val studentName: String = "",
-    val floor: String? = null,
-    val timestamp: Long = 0L,
-    val type: String = "" // "SOS" or "MESSAGE"
-)
 
 @Composable
 fun AdminHomeScreen(
@@ -46,14 +39,21 @@ fun AdminHomeScreen(
     onNavigateToActivity: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val firestore = FirebaseFirestore.getInstance()
+    val incidentRepo = remember { IncidentRepository() }
     
     var clinicAvailable by remember { mutableStateOf(false) }
     var updatedBy by remember { mutableStateOf("") }
-    var recentActivity by remember { mutableStateOf<RecentActivityItem?>(null) }
+    var recentIncident by remember { mutableStateOf<Incident?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     
-    val sixMonthsAgoMs = System.currentTimeMillis() - (180L * 24 * 60 * 60 * 1000)
+    // Observe active incidents for this station
+    LaunchedEffect(userRole) {
+        incidentRepo.observeActiveIncidents(stationType = userRole).collect { incidents ->
+            recentIncident = incidents.firstOrNull()
+        }
+    }
     
     // Clinic status listener (Nurse only)
     LaunchedEffect(Unit) {
@@ -64,67 +64,20 @@ fun AdminHomeScreen(
                     updatedBy = snap?.getString("updatedBy") ?: ""
                 }
         }
-        
-        // Load most recent activity (SOS or message within 6 months)
-        try {
-            // Check SOS alerts
-            val sosSnapshot = firestore.collection("sos_alerts")
-                .whereGreaterThanOrEqualTo("timestamp", sixMonthsAgoMs)
-                .whereNotEqualTo("archived", true)
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .limit(1)
-                .get()
-                .await()
-            
-            val mostRecentSos = sosSnapshot.documents.firstOrNull()?.let { doc ->
-                RecentActivityItem(
-                    id = doc.id,
-                    title = "SOS Alert",
-                    studentName = doc.getString("studentName") ?: "Unknown",
-                    floor = doc.getString("reportedFloor"),
-                    timestamp = doc.getLong("timestamp") ?: 0L,
-                    type = "SOS"
-                )
-            }
-            
-            // Check emergency messages
-            val msgSnapshot = firestore.collection("emergency_messages")
-                .whereGreaterThanOrEqualTo("timestamp", sixMonthsAgoMs)
-                .whereNotEqualTo("archived", true)
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .limit(1)
-                .get()
-                .await()
-            
-            val mostRecentMsg = msgSnapshot.documents.firstOrNull()?.let { doc ->
-                RecentActivityItem(
-                    id = doc.id,
-                    title = "Emergency Message",
-                    studentName = doc.getString("senderName") ?: "Unknown",
-                    floor = doc.getString("floorTag"),
-                    timestamp = doc.getLong("timestamp") ?: 0L,
-                    type = "MESSAGE"
-                )
-            }
-            
-            // Pick the most recent of the two
-            recentActivity = listOfNotNull(mostRecentSos, mostRecentMsg)
-                .maxByOrNull { it.timestamp }
-        } catch (e: Exception) {
-            // Handle error silently
-        }
     }
     
     fun toggleClinicStatus() {
-        firestore.collection("clinic_status").document("main")
-            .set(
-                mapOf(
-                    "isAvailable" to !clinicAvailable,
-                    "updatedBy" to staffName,
-                    "updatedAt" to System.currentTimeMillis()
-                ),
-                SetOptions.merge()
-            )
+        scope.launch {
+            firestore.collection("clinic_status").document("main")
+                .set(
+                    mapOf(
+                        "isAvailable" to !clinicAvailable,
+                        "updatedBy" to staffName,
+                        "updatedAt" to System.currentTimeMillis()
+                    ),
+                    SetOptions.merge()
+                )
+        }
     }
     
     fun dial(number: String) {
@@ -239,11 +192,15 @@ fun AdminHomeScreen(
             Spacer(Modifier.height(16.dp))
         }
 
-        // Most Recent Activity Card
-        if (recentActivity != null) {
+        // Most Recent Incident Card
+        if (recentIncident != null) {
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = when (recentIncident?.getStatusEnum()) {
+                        IncidentStatus.PENDING -> Color(0xFFFFF3E0)
+                        IncidentStatus.ACKNOWLEDGED -> Color(0xFFE3F2FD)
+                        else -> MaterialTheme.colorScheme.surface
+                    }
                 ),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -257,13 +214,13 @@ fun AdminHomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Most Recent Activity",
+                            "Latest Incident",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         TextButton(onClick = onNavigateToActivity) {
-                            Text("View Activity", fontSize = 12.sp)
+                            Text("View All", fontSize = 12.sp)
                         }
                     }
 
@@ -271,35 +228,43 @@ fun AdminHomeScreen(
 
                     Row(verticalAlignment = Alignment.Top) {
                         Icon(
-                            if (recentActivity!!.type == "SOS") Icons.Filled.Warning else Icons.Filled.Message,
+                            Icons.Filled.Warning,
                             null,
-                            tint = if (recentActivity!!.type == "SOS") Color(0xFFD32F2F) else MaterialTheme.colorScheme.primary,
+                            tint = Color(0xFFD32F2F),
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(
-                                recentActivity!!.title,
+                                recentIncident?.incidentId ?: "—",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Student: ${recentActivity!!.studentName}",
+                                "Student: ${recentIncident?.reporterName ?: "Unknown"}",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (recentActivity!!.floor != null) {
+                            if (recentIncident?.reportedFloor?.isNotBlank() == true) {
                                 Text(
-                                    "Floor: ${recentActivity!!.floor}",
+                                    "Floor: ${recentIncident?.reportedFloor}",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
-                                formatTimestamp(recentActivity!!.timestamp),
+                                IncidentStatus.displayName(
+                                    recentIncident?.getStatusEnum() ?: IncidentStatus.PENDING,
+                                    "en"
+                                ),
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontWeight = FontWeight.Medium,
+                                color = when (recentIncident?.getStatusEnum()) {
+                                    IncidentStatus.PENDING -> Color(0xFFF57C00)
+                                    IncidentStatus.ACKNOWLEDGED -> Color(0xFF1976D2)
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
                             )
                         }
                     }

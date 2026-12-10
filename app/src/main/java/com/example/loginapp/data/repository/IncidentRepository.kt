@@ -2,6 +2,7 @@ package com.example.loginapp.data.repository
 
 import com.example.loginapp.data.models.*
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -9,20 +10,38 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import java.util.UUID
 
 /**
  * Repository for incident management operations
  */
 class IncidentRepository(
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val httpClient: OkHttpClient = OkHttpClient()
 ) {
-    
     companion object {
+        private const val BACKEND_URL = "https://medkit-backend.onrender.com"
         private const val COLLECTION_INCIDENTS = "incidents"
         private const val COLLECTION_EVENTS = "events"
         private const val COLLECTION_NOTES = "notes"
         private const val ARCHIVE_THRESHOLD_DAYS = 180
+    }
+    
+    /**
+     * Get Firebase ID token for authenticated backend requests
+     */
+    private suspend fun getIdToken(): String? {
+        return try {
+            auth.currentUser?.getIdToken(false)?.await()?.token
+        } catch (e: Exception) {
+            null
+        }
     }
     
     // ════════════════════════════════════════════════════════════════════════
@@ -30,7 +49,7 @@ class IncidentRepository(
     // ════════════════════════════════════════════════════════════════════════
     
     /**
-     * Create new incident with atomic sequence number generation
+     * Create new incident via trusted backend API
      */
     suspend fun createIncident(
         reporterUid: String,
@@ -45,63 +64,49 @@ class IncidentRepository(
         incidentCategory: String = "MEDICAL_EMERGENCY"
     ): Result<String> {
         return try {
-            // Generate incident ID with sequence
-            val date = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
-                .format(java.util.Date())
-            val sequenceNumber = getNextSequenceNumber(date)
-            val incidentId = "INC-$date-${sequenceNumber.toString().padStart(3, '0')}"
+            val idToken = getIdToken() ?: return Result.failure(Exception("Authentication required"))
             
-            // Determine assigned station (default to NURSE for medical)
-            val assignedStation = if (incidentCategory.contains("MEDICAL", ignoreCase = true)) {
-                "NURSE"
-            } else {
-                "GUARD"
+            val json = JSONObject().apply {
+                put("reporterName", reporterName)
+                put("reporterStudentNumber", reporterStudentNumber)
+                put("campus", campus)
+                put("reportedFloor", reportedFloor)
+                put("roomNumber", roomNumber)
+                put("locationDescription", locationDescription)
+                put("additionalNotes", additionalNotes)
+                put("isBystanderReport", isBystanderReport)
+                put("incidentCategory", incidentCategory)
             }
             
-            val incident = Incident(
-                incidentId = incidentId,
-                status = IncidentStatus.PENDING.name,
-                reporterUid = reporterUid,
-                reporterType = "STUDENT",
-                reporterName = reporterName,
-                reporterStudentNumber = reporterStudentNumber,
-                isBystanderReport = isBystanderReport,
-                incidentCategory = incidentCategory,
-                campus = campus,
-                reportedFloor = reportedFloor,
-                roomNumber = roomNumber,
-                locationDescription = locationDescription,
-                additionalNotes = additionalNotes,
-                assignedStation = assignedStation,
-                createdAt = FieldValue.serverTimestamp() as? Timestamp,
-                schemaVersion = 2
-            )
+            val requestBody = json.toString()
+                .toRequestBody("application/json".toMediaType())
             
-            // Create incident document
-            firestore.collection(COLLECTION_INCIDENTS)
-                .document(incidentId)
-                .set(incident)
-                .await()
+            val request = Request.Builder()
+                .url("$BACKEND_URL/incidents")
+                .post(requestBody)
+                .header("Authorization", "Bearer $idToken")
+                .build()
             
-            // Create initial timeline event
-            addEvent(
-                incidentId = incidentId,
-                eventType = "INCIDENT_CREATED",
-                performedBy = reporterUid,
-                performedByName = reporterName,
-                performedByRole = "STUDENT",
-                notes = "Incident created"
-            )
+            val response = httpClient.newCall(request).execute()
             
-            Result.success(incidentId)
+            if (response.isSuccessful) {
+                val responseBody = response.body?.string() ?: ""
+                val responseJson = JSONObject(responseBody)
+                val incidentId = responseJson.getString("incidentId")
+                Result.success(incidentId)
+            } else {
+                Result.failure(Exception("Backend error: ${response.code}"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
     
     /**
-     * Get next sequence number for incident ID generation
+     * Get next sequence number for incident ID generation (fallback for local use)
+     * @deprecated Use backend API for incident creation
      */
+    @Deprecated("Use backend API", ReplaceWith("createIncident()"))
     private suspend fun getNextSequenceNumber(date: String): Int {
         val today = firestore.collection(COLLECTION_INCIDENTS)
             .whereGreaterThanOrEqualTo("incidentId", "INC-$date-000")
@@ -551,7 +556,7 @@ class IncidentRepository(
     // ════════════════════════════════════════════════════════════════════════
     
     /**
-     * Add event to incident timeline
+     * Add event to incident timeline via trusted backend API
      */
     private suspend fun addEvent(
         incidentId: String,
@@ -564,27 +569,34 @@ class IncidentRepository(
         notes: String = ""
     ): Result<Unit> {
         return try {
-            val eventId = UUID.randomUUID().toString()
-            val event = IncidentEvent(
-                eventId = eventId,
-                eventType = eventType,
-                fromStatus = fromStatus,
-                toStatus = toStatus,
-                performedBy = performedBy,
-                performedByName = performedByName,
-                performedByRole = performedByRole,
-                timestamp = FieldValue.serverTimestamp() as? Timestamp,
-                notes = notes
-            )
+            val idToken = getIdToken() ?: return Result.failure(Exception("Authentication required"))
             
-            firestore.collection(COLLECTION_INCIDENTS)
-                .document(incidentId)
-                .collection(COLLECTION_EVENTS)
-                .document(eventId)
-                .set(event)
-                .await()
+            val json = JSONObject().apply {
+                put("eventType", eventType)
+                put("fromStatus", fromStatus)
+                put("toStatus", toStatus)
+                put("performedBy", performedBy)
+                put("performedByName", performedByName)
+                put("performedByRole", performedByRole)
+                put("notes", notes)
+            }
             
-            Result.success(Unit)
+            val requestBody = json.toString()
+                .toRequestBody("application/json".toMediaType())
+            
+            val request = Request.Builder()
+                .url("$BACKEND_URL/incidents/$incidentId/events")
+                .post(requestBody)
+                .header("Authorization", "Bearer $idToken")
+                .build()
+            
+            val response = httpClient.newCall(request).execute()
+            
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception("Backend error: ${response.code}"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

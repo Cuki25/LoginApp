@@ -155,10 +155,10 @@ service cloud.firestore {
       // SECURITY: Enforce immutable identity fields and valid initial state
       allow create: if isStudent()
         && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reporterEmail == request.auth.token.email
         && request.resource.data.status == 'PENDING'
         && !('acknowledgedAt' in request.resource.data)
-        && !('assignedStaffProfileId' in request.resource.data)
-        && request.resource.data.reporterEmail == request.auth.token.email;
+        && !('assignedStaffProfileId' in request.resource.data);
       
       // Students can cancel their own active incidents
       // SECURITY: Only valid transitions, no arbitrary status changes

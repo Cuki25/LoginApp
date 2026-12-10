@@ -29,6 +29,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.loginapp.data.SessionManager
+import com.example.loginapp.data.models.Incident
+import com.example.loginapp.data.models.IncidentStatus
+import com.example.loginapp.data.repository.IncidentRepository
 import com.example.loginapp.ui.sos.SosAlertOverlay
 import com.example.loginapp.ui.sos.SosCountdownOverlay
 import com.example.loginapp.ui.sos.SosSirenManager
@@ -56,6 +59,20 @@ fun HomeScreen(
         .split(" ").firstOrNull()?.replaceFirstChar { it.uppercase() }
         ?: (if (lang == AppLanguage.TAGALOG) "ka" else "there")
     val dateLabel = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date()).uppercase()
+
+    // Observe active incidents for the student
+    val incidentRepo = remember { IncidentRepository() }
+    val currentUid = session.getUserId() ?: ""
+    var activeIncident by remember { mutableStateOf<Incident?>(null) }
+    
+    LaunchedEffect(currentUid) {
+        if (currentUid.isNotBlank()) {
+            incidentRepo.observeActiveIncidents(stationType = null)
+                .collect { incidents ->
+                    activeIncident = incidents.firstOrNull { it.reporterUid == currentUid }
+                }
+        }
+    }
 
     var searchQuery   by remember { mutableStateOf("") }
     var searchFocused by remember { mutableStateOf(false) }
@@ -268,6 +285,135 @@ fun HomeScreen(
                 }
 
                 Spacer(Modifier.height(16.dp))
+
+                // ── Active Incident Status Card ────────────────────────────────
+                if (activeIncident != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = when (activeIncident?.getStatusEnum()) {
+                                IncidentStatus.PENDING -> Color(0xFFFFF3CD)
+                                IncidentStatus.ACKNOWLEDGED -> Color(0xFFE3F2FD)
+                                IncidentStatus.ASSIGNED, IncidentStatus.RESPONDING -> Color(0xFFE8F5E9)
+                                IncidentStatus.ON_SCENE -> Color(0xFFE1F5FE)
+                                else -> MaterialTheme.colorScheme.surface
+                            }
+                        ),
+                        shape = CardShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = when (activeIncident?.getStatusEnum()) {
+                                            IncidentStatus.PENDING -> Icons.Filled.HourglassEmpty
+                                            IncidentStatus.ACKNOWLEDGED -> Icons.Filled.Visibility
+                                            IncidentStatus.ASSIGNED -> Icons.Filled.AssignmentInd
+                                            IncidentStatus.RESPONDING -> Icons.Filled.DirectionsRun
+                                            IncidentStatus.ON_SCENE -> Icons.Filled.LocationOn
+                                            else -> Icons.Filled.Info
+                                        },
+                                        contentDescription = null,
+                                        tint = when (activeIncident?.getStatusEnum()) {
+                                            IncidentStatus.PENDING -> Color(0xFF856404)
+                                            IncidentStatus.ACKNOWLEDGED -> Color(0xFF1565C0)
+                                            IncidentStatus.ASSIGNED, IncidentStatus.RESPONDING -> Color(0xFF2E7D32)
+                                            IncidentStatus.ON_SCENE -> Color(0xFF01579B)
+                                            else -> MaterialTheme.colorScheme.primary
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        "Emergency Status",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF333333)
+                                    )
+                                }
+                                Surface(
+                                    color = when (activeIncident?.getStatusEnum()) {
+                                        IncidentStatus.PENDING -> Color(0xFFFFE082)
+                                        IncidentStatus.ACKNOWLEDGED -> Color(0xFFBBDEFB)
+                                        IncidentStatus.ASSIGNED, IncidentStatus.RESPONDING -> Color(0xFFA5D6A7)
+                                        IncidentStatus.ON_SCENE -> Color(0xFF81D4FA)
+                                        else -> Color(0xFFE0E0E0)
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(
+                                        IncidentStatus.displayName(
+                                            activeIncident?.getStatusEnum() ?: IncidentStatus.PENDING,
+                                            if (lang == AppLanguage.TAGALOG) "fil" else "en"
+                                        ),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            
+                            Spacer(Modifier.height(8.dp))
+                            
+                            Text(
+                                "Ref: ${activeIncident?.incidentId ?: "—"}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF666666)
+                            )
+                            
+                            if (activeIncident?.reportedFloor?.isNotBlank() == true) {
+                                Text(
+                                    "📍 ${activeIncident?.reportedFloor}",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF666666)
+                                )
+                            }
+                            
+                            when (activeIncident?.getStatusEnum()) {
+                                IncidentStatus.PENDING -> Text(
+                                    "Your emergency has been reported. Campus staff will respond shortly.",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF856404),
+                                    lineHeight = 15.sp
+                                )
+                                IncidentStatus.ACKNOWLEDGED -> Text(
+                                    "Staff has seen your emergency and is preparing to respond.",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF1565C0),
+                                    lineHeight = 15.sp
+                                )
+                                IncidentStatus.ASSIGNED -> Text(
+                                    "A responder has been assigned: ${activeIncident?.assignedStaffName ?: "Campus staff"}",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF2E7D32),
+                                    lineHeight = 15.sp
+                                )
+                                IncidentStatus.RESPONDING -> Text(
+                                    "Help is on the way! Stay where you are.",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF2E7D32),
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeight = 15.sp
+                                )
+                                IncidentStatus.ON_SCENE -> Text(
+                                    "Responder has arrived at your location.",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF01579B),
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeight = 15.sp
+                                )
+                                else -> {}
+                            }
+                        }
+                    }
+                    
+                    Spacer(Modifier.height(16.dp))
+                }
 
                 Text(S.homeQuickAccess(lang), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
