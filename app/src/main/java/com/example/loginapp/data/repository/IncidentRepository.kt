@@ -385,6 +385,45 @@ class IncidentRepository(
     }
     
     /**
+     * Acknowledge incident (staff confirms they've seen it)
+     */
+    suspend fun acknowledgeIncident(
+        incidentId: String,
+        acknowledgedBy: String,
+        acknowledgedByName: String,
+        acknowledgedByRole: String
+    ): Result<Unit> {
+        return try {
+            val updates = mapOf(
+                "status" to IncidentStatus.ACKNOWLEDGED.name,
+                "acknowledgedAt" to FieldValue.serverTimestamp(),
+                "acknowledgedBy" to acknowledgedBy,
+                "acknowledgedByName" to acknowledgedByName
+            )
+            
+            firestore.collection(COLLECTION_INCIDENTS)
+                .document(incidentId)
+                .update(updates)
+                .await()
+            
+            // Add timeline event
+            addEvent(
+                incidentId = incidentId,
+                eventType = "INCIDENT_ACKNOWLEDGED",
+                toStatus = IncidentStatus.ACKNOWLEDGED.name,
+                performedBy = acknowledgedBy,
+                performedByName = acknowledgedByName,
+                performedByRole = acknowledgedByRole,
+                notes = "Incident acknowledged"
+            )
+            
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    
+    /**
      * Escalate incident
      */
     suspend fun escalateIncident(
