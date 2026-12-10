@@ -2,12 +2,17 @@
 
 import android.content.Context
 import android.net.Uri
+import android.provider.Settings
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -19,6 +24,7 @@ import com.example.loginapp.data.AppPreferences
 import com.example.loginapp.data.RoleConfig
 import com.example.loginapp.data.SessionManager
 import com.example.loginapp.data.SignUpDraft
+import com.example.loginapp.ui.admin.StaffViewModel
 import com.example.loginapp.ui.admin.StationProfilePickerScreen
 import com.example.loginapp.ui.auth.AuthViewModel
 import com.example.loginapp.ui.auth.LoginScreen
@@ -84,6 +90,7 @@ fun AppNavigation(
     val navController  = rememberNavController()
     val context        = LocalContext.current
     val authViewModel: AuthViewModel = viewModel()
+    val staffViewModel: StaffViewModel = viewModel()
     val uiState        by authViewModel.uiState.collectAsState()
 
     // When login detects a new device, navigate to the new-device OTP screen
@@ -318,6 +325,31 @@ fun AppNavigation(
             )
         }
         composable(Routes.GUARD_DASHBOARD) {
+            // Validate staff session on dashboard entry
+            val deviceId = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ANDROID_ID
+            )
+            
+            LaunchedEffect(Unit) {
+                val profileId = session.getActiveStaffProfileId()
+                val sessionToken = session.getActiveStaffSessionToken()
+                
+                if (profileId.isNotEmpty() && sessionToken.isNotEmpty()) {
+                    staffViewModel.validateSession(
+                        profileId = profileId,
+                        sessionToken = sessionToken,
+                        deviceId = deviceId,
+                        onInvalid = {
+                            session.clearActiveStaffProfile()
+                            navController.navigate(Routes.stationProfilePicker("GUARD")) {
+                                popUpTo(Routes.GUARD_DASHBOARD) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+            }
+            
             com.example.loginapp.ui.admin.AdminMainScaffold(
                 session = session,
                 onLogout = { logout(navController, session, appPrefs) },
@@ -329,6 +361,31 @@ fun AppNavigation(
             )
         }
         composable(Routes.NURSE_DASHBOARD) {
+            // Validate staff session on dashboard entry
+            val deviceId = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ANDROID_ID
+            )
+            
+            LaunchedEffect(Unit) {
+                val profileId = session.getActiveStaffProfileId()
+                val sessionToken = session.getActiveStaffSessionToken()
+                
+                if (profileId.isNotEmpty() && sessionToken.isNotEmpty()) {
+                    staffViewModel.validateSession(
+                        profileId = profileId,
+                        sessionToken = sessionToken,
+                        deviceId = deviceId,
+                        onInvalid = {
+                            session.clearActiveStaffProfile()
+                            navController.navigate(Routes.stationProfilePicker("NURSE")) {
+                                popUpTo(Routes.NURSE_DASHBOARD) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+            }
+            
             com.example.loginapp.ui.admin.AdminMainScaffold(
                 session = session,
                 onLogout = { logout(navController, session, appPrefs) },
